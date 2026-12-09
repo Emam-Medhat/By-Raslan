@@ -36,7 +36,7 @@ class ShopTest extends TestCase
         ])->assertOk();
 
         $token = $place->json('order.token');
-        $this->get("/track/{$token}")->assertOk();
+        $this->get("/shop/track/{$token}")->assertOk();
     }
 
     public function test_accounts_page_loads(): void

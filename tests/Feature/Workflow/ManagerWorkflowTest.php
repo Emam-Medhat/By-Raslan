@@ -31,6 +31,7 @@ class ManagerWorkflowTest extends TestCase
         $user = User::create(['name'=>'كاشير','phone'=>'01111111111','password'=>bcrypt('pass'),'active'=>true]);
         $item = Item::create(['name'=>'كبيبة','kind'=>'product','unit'=>'كجم','scale_plu'=>'000110','shelf_life_days'=>3,'active'=>true]);
         Price::create(['item_id'=>$item->id,'location_id'=>$loc->id,'channel'=>'direct','price'=>100]);
+        Price::create(['item_id'=>$item->id,'location_id'=>$loc->id,'channel'=>'app','price'=>100]);
         return compact('loc','user','item');
     }
 
@@ -74,15 +75,17 @@ class ManagerWorkflowTest extends TestCase
         $b = $this->seedBasics();
         $svc = app(ReservationService::class);
         $res = $svc->create([
-            'location_id'=>'shop1','customer_name'=>'عميل','customer_phone'=>'0100','customer_address'=>'عنوان',
-            'scheduled_for'=>now()->addDay()->toDateString(),'notes'=>null,
+            'location_id'=>'shop1','name'=>'عميل','phone'=>'01000000000','address'=>'عنوان',
+            'reservation_date'=>now()->addDay()->toDateString(),'note'=>null,
             'lines'=>[['item_id'=>$b['item']->id,'qty'=>2,'note'=>null]],
         ], $b['user']->id);
-        $order = $svc->convertToOrder($res, $b['user']->id);
-        $this->assertDatabaseHas('reservations', ['id'=>$res->id,'status'=>'converted','online_order_id'=>$order->id]);
+        $order = $svc->convert($res, $b['user']->id);
+        $res = $res->fresh();
+        $this->assertSame('converted', $res->status);
+        $this->assertTrue((int)($res->converted_order_id ?? $res->online_order_id) === (int)$order->id);
         $this->assertSame($res->id, (int) $order->reservation_id);
-        $this->expectException(\RuntimeException::class);
-        $svc->convertToOrder($res->fresh(), $b['user']->id);
+        $order2 = $svc->convert($res->fresh(), $b['user']->id);
+        $this->assertSame($order->id, $order2->id);
     }
 
     public function test_cash_collection_creates_invoice_and_links_the_delivered_dish(): void

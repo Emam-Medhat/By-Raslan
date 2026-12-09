@@ -387,7 +387,7 @@ class PosService
             'meta' => $meta,
         ];
 
-        return DB::transaction(function () use ($shiftId, $lines, $discount, $cash, $card, $idempotencyKey, $userId, $payload, $deliveryFee, $payMethod) {
+        return DB::transaction(function () use ($shiftId, $lines, $discount, $cash, $card, $idempotencyKey, $userId, $payload, $deliveryFee, $payMethod, $customerId, $driverIdOpt) {
             $shift = Shift::where('id', $shiftId)
                 ->where('status', 'open')
                 ->lockForUpdate()

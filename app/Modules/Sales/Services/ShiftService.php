@@ -40,7 +40,7 @@ class ShiftService
             ? $carry
             : round((float) ($data['opening_cash'] ?? 0), 2);
 
-        return Shift::create([
+        $shift = Shift::create([
             'location_id' => $data['location_id'],
             'cashier' => $data['cashier'],
             'open_cashier' => $data['cashier'],
@@ -184,7 +184,9 @@ class ShiftService
         $shiftExpenses = (float) ShiftExpense::where('shift_id', $shift->id)->whereIn('status', ['approved', 'pending'])->sum('amount');
         $transfersOut = (float) CashTransfer::where('from_shift_id', $shift->id)->whereIn('type', ['to_manager', 'to_safe'])->whereIn('status', ['approved', 'pending'])->sum('amount');
         $transfersIn = (float) CashTransfer::where('to_shift_id', $shift->id)->whereIn('status', ['approved', 'pending'])->sum('amount');
-        $expected = round((float) $shift->opening_cash + $cashSales - $shiftExpenses - $transfersOut + $transfersIn, 2);
+        $cashRefunds = (float) \Illuminate\Support\Facades\DB::table('sales_returns')
+            ->where('shift_id', $shift->id)->where('status','approved')->where('refund_method','cash')->sum('refund_amount');
+        $expected = round((float) $shift->opening_cash + $cashSales - $cashRefunds - $shiftExpenses - $transfersOut + $transfersIn, 2);
 
         $byMethod = [
             'cash' => round((float) Sale::where('shift_id',$shift->id)->where('pay_method','cash')->sum('total'), 2),

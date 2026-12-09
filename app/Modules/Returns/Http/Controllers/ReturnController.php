@@ -37,25 +37,46 @@ class ReturnController
             'sale_id' => ['required', 'exists:sales,id'],
             'line_ids' => ['nullable', 'array'],
             'line_ids.*' => ['integer', 'exists:sale_lines,id'],
-            'destination' => ['nullable', 'in:stock,waste,donated'],
+            'destination' => ['nullable', 'in:stock,waste,donated,donation'],
             'location_id' => ['nullable', 'exists:locations,id'],
             'refund_method' => ['nullable', 'in:cash,card,none'],
             'reason' => ['nullable', 'string', 'max:255'],
             'items' => ['sometimes', 'array'],
             'items.*.selected' => ['nullable'],
             'items.*.sale_line_id' => ['required', 'exists:sale_lines,id'],
-            'items.*.destination' => ['required', 'in:stock,waste,donation'],
+            'items.*.destination' => ['required', 'in:stock,waste,donation,donated'],
             'items.*.location_id' => ['nullable', 'exists:locations,id'],
         ]);
 
-        $items = collect($data['items'] ?? [])->filter(fn($i)=>!empty($i['selected']))->values()->all();
+        $items = collect($data['items'] ?? [])->filter(fn ($i) => !empty($i['selected']))->values()->all();
         if (array_key_exists('items', $data) && empty($items)) {
             return back()->withErrors(['return' => 'اختر صنفًا أو طبقًا واحدًا على الأقل.'])->withInput();
+        }
+        if (!array_key_exists('items', $data)) {
+            $sale = Sale::with('lines')->findOrFail($data['sale_id']);
+            $lineIds = collect($data['line_ids'] ?? [])->map(fn($v)=>(int)$v)->all();
+            $lines = $lineIds ? $sale->lines->whereIn('id', $lineIds) : $sale->lines;
+            $dest = $data['destination'] ?? 'stock';
+            if ($dest === 'donated') $dest = 'donation';
+            foreach ($lines as $line) {
+                $items[] = [
+                    'sale_line_id' => $line->id,
+                    'destination' => $dest,
+                    'location_id' => $data['location_id'] ?? $sale->location_id,
+                ];
+            }
         }
 
         try {
             $sale = Sale::findOrFail($data['sale_id']);
-            $this->returns->request($sale, $data['reason'] ?? null, $request->user()->id, $items);
+            $return = $this->returns->request($sale, $data['reason'] ?? null, $request->user()->id, $items);
+            if (($data['refund_method'] ?? null) && \Illuminate\Support\Facades\Schema::hasColumn('sales_returns','refund_method')) {
+                $updates = ['refund_method' => $data['refund_method']];
+                if (\Illuminate\Support\Facades\Schema::hasColumn('sales_returns','refund_amount')) {
+                    $updates['refund_amount'] = $data['refund_method'] === 'none' ? 0.0 : (float) $return->total;
+                }
+                $return->update($updates);
+            }
         } catch (\RuntimeException $e) {
             return back()->withErrors(['return' => $e->getMessage()])->withInput();
         }

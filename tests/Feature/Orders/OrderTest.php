@@ -47,6 +47,7 @@ class OrderTest extends TestCase
         $this->assertSame('new', $order->status);
 
         $owner = $this->owner();
+        \App\Modules\Sales\Models\Shift::create(['location_id'=>'roushdy','cashier'=>$owner->id,'open_cashier'=>$owner->id,'opened_at'=>now(),'opening_cash'=>0,'status'=>'open']);
         $this->actingAs($owner)->post("/orders/{$order->id}/status", ['status' => 'accepted'])->assertSessionHasNoErrors();
 
         $this->actingAs($owner)->post("/orders/{$order->id}/scan", ['code' => (string) $box->sn])->assertSessionHasNoErrors();

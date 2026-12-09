@@ -17,6 +17,7 @@ use App\Modules\Sales\Models\ShiftCollection;
 use App\Modules\Sales\Services\PosService;
 use App\Modules\Settings\Services\SettingsService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class OrderService
@@ -24,8 +25,8 @@ class OrderService
     public function __construct(
         private readonly SettingsService $settings,
         private readonly PosService $pos,
-    ) {
-    }
+        private readonly DeliveryAreaService $areas,
+    ) {}
 
     /** @return array<int,array<string,mixed>> */
     public function branches(): array
@@ -65,158 +66,88 @@ class OrderService
             throw new \RuntimeException('الطلبات أونلاين مقفولة دلوقتي');
         }
 
-        $phone = preg_replace('/\D+/', '', (string) ($data['phone'] ?? ''));
-        if (strlen($phone) < 10 || strlen($phone) > 13) {
-            throw new \RuntimeException('رقم الموبايل مش صحيح');
-        }
-        if (trim((string) ($data['name'] ?? '')) === '' || trim((string) ($data['address'] ?? '')) === '') {
-            throw new \RuntimeException('اكتب الاسم والعنوان');
-        }
+        $phone = $this->normalizePhone($data['phone'] ?? '');
+        $this->assertCustomerInput($data, $phone);
 
         $lines = $data['lines'] ?? [];
-        if ($lines === [] || count($lines) > 40) {
-            throw new \RuntimeException('السلة فاضية');
-        }
+        if ($lines === [] || count($lines) > 40) throw new \RuntimeException('السلة فاضية');
 
-        $location = $data['location_id'];
-        if (! Location::where('id', $location)->whereIn('type', ['dark', 'shop'])->where('active', true)->exists()) {
-            throw new \RuntimeException('اختار الفرع');
-        }
+        $resolved = $this->resolveBranchAndArea($data, allowManualWithoutArea: false);
+        $location = $resolved['location_id'];
+        if (! $location) throw new \RuntimeException('اختار الفرع');
 
         $active = OnlineOrder::whereHas('customer', fn ($q) => $q->where('phone', $phone))
             ->whereIn('status', ['new', 'accepted', 'preparing'])->count();
-        if ($active >= 3) {
-            throw new \RuntimeException('عندك طلبات لسه بتتحضر — كلمنا');
-        }
+        if ($active >= 3) throw new \RuntimeException('عندك طلبات لسه بتتحضر — كلمنا');
 
-        return DB::transaction(function () use ($data, $phone, $lines, $location) {
+        return DB::transaction(function () use ($data, $phone, $lines, $resolved) {
+            $location = $resolved['location_id'];
             $customer = Customer::updateOrCreate(
                 ['phone' => $phone],
-                ['name' => trim((string) $data['name']), 'address' => trim((string) $data['address']), 'area' => $data['area'] ?? null],
+                ['name' => trim((string) $data['name']), 'address' => trim((string) $data['address']), 'area' => $resolved['area']]
             );
+            $address = $this->upsertCustomerAddress($customer, $data, $resolved);
+            $fee = array_key_exists('delivery_fee', $data) && $data['delivery_fee'] !== null && $data['delivery_fee'] !== ''
+                ? round(max(0, (float) $data['delivery_fee']), 2)
+                : (float) $resolved['delivery_fee'];
 
-            $fees = $this->settings->json('online.delivery_fee');
-            $fee = (float) ($fees[$location] ?? 0);
-
-            $order = OnlineOrder::create([
-                'no' => (int) max(9000, (int) OnlineOrder::max('no')) + 1,
-                'token' => Str::random(40),
+            $order = OnlineOrder::create($this->orderPayload([
                 'customer_id' => $customer->id,
+                'address_id' => $address->id,
+                'delivery_area_id' => $resolved['delivery_area_id'],
+                'area' => $resolved['area'],
                 'location_id' => $location,
                 'channel' => $data['channel'] ?? 'web',
                 'status' => 'new',
                 'address' => trim((string) $data['address']),
                 'note' => $data['note'] ?? null,
-                'pay_method' => $data['pay'] ?? 'cash',
+                'pay_method' => $data['pay'] ?? $data['pay_method'] ?? 'cash',
                 'delivery_fee' => $fee,
                 'est_total' => 0,
-            ]);
+            ]));
 
-            $est = 0.0;
-            $index = 0;
-            foreach ($lines as $line) {
-                $index++;
-                $price = Price::where('item_id', (int) $line['item_id'])
-                    ->where('location_id', $location)->where('channel', 'app')->value('price');
-
-                if ($price === null) {
-                    throw new \RuntimeException('صنف مش متاح في الفرع ده');
-                }
-
-                $qty = (float) $line['qty'];
-                if ($qty <= 0 || $qty > 50) {
-                    throw new \RuntimeException('الكمية مش صحيحة');
-                }
-
-                OnlineOrderLine::create([
-                    'order_id' => $order->id,
-                    'line' => $index,
-                    'item_id' => (int) $line['item_id'],
-                    'qty' => $qty,
-                    'unit_price' => (float) $price,
-                    'prepared' => 0,
-                ]);
-
-                $est += round($qty * (float) $price, 2);
-            }
-
+            $est = $this->createLines($order, $lines, $location);
             $min = $this->settings->float('online.min_order');
-            if ($est < $min) {
-                throw new \RuntimeException('أقل طلب '.$min.' ج');
-            }
+            if ($est < $min) throw new \RuntimeException('أقل طلب ' . $min . ' ج');
 
             $order->update(['est_total' => round($est, 2)]);
-
             return ['no' => $order->no, 'token' => $order->token, 'est_total' => round($est + $fee, 2)];
         });
     }
 
-    /**
-     * Staff (customer-service) order creation.
-     *
-     * Same pricing as the public API (channel 'app'), but: the branch is
-     * auto-picked from the customer's area -> linked address location
-     * when the staff did not choose one explicitly; the delivery fee is
-     * editable (defaults to the branch setting); the app min-order and
-     * the 3-active-orders cap do NOT apply to staff orders.
-     * Channel is stored as 'phone' (خدمة عملاء).
-     *
-     * @param list<array{item_id:int,qty:float}> $lines
-     */
+    /** @param list<array{item_id:int,qty:float}> $lines */
     public function createStaffOrder(array $data, string $userId): OnlineOrder
     {
-        $phone = preg_replace('/\D+/', '', (string) ($data['phone'] ?? ''));
-        if (strlen($phone) < 10 || strlen($phone) > 13) {
-            throw new \RuntimeException('رقم الموبايل مش صحيح');
-        }
-        if (trim((string) ($data['name'] ?? '')) === '' || trim((string) ($data['address'] ?? '')) === '') {
-            throw new \RuntimeException('اكتب الاسم والعنوان');
-        }
+        $phone = $this->normalizePhone($data['phone'] ?? '');
+        $this->assertCustomerInput($data, $phone);
 
         $lines = $data['lines'] ?? [];
-        if ($lines === [] || count($lines) > 40) {
-            throw new \RuntimeException('السلة فاضية');
-        }
+        if ($lines === [] || count($lines) > 40) throw new \RuntimeException('السلة فاضية');
 
         $payMethod = $data['pay_method'] ?? 'cash';
-        if (! in_array($payMethod, ['cash', 'card', 'instapay'], true)) {
-            throw new \RuntimeException('طريقة الدفع مش صحيحة');
-        }
+        if (! in_array($payMethod, ['cash', 'card', 'instapay', 'wallet'], true)) throw new \RuntimeException('طريقة الدفع مش صحيحة');
 
-        $location = $this->resolveBranch($data);
+        $resolved = $this->resolveBranchAndArea($data, allowManualWithoutArea: true);
+        $location = $resolved['location_id'];
 
-        return DB::transaction(function () use ($data, $phone, $lines, $location, $payMethod, $userId) {
+        return DB::transaction(function () use ($data, $phone, $lines, $resolved, $payMethod, $userId) {
+            $location = $resolved['location_id'];
             $customer = Customer::updateOrCreate(
                 ['phone' => $phone],
-                ['name' => trim((string) $data['name']), 'address' => trim((string) $data['address']), 'area' => $data['area'] ?? null],
+                ['name' => trim((string) $data['name']), 'address' => trim((string) $data['address']), 'area' => $resolved['area']]
             );
+            $address = $this->upsertCustomerAddress($customer, $data, $resolved);
+            $fee = array_key_exists('delivery_fee', $data) && $data['delivery_fee'] !== null && $data['delivery_fee'] !== ''
+                ? round(max(0, (float) $data['delivery_fee']), 2)
+                : (float) $resolved['delivery_fee'];
 
-            $address = CustomerAddress::firstOrCreate(
-                ['customer_id' => $customer->id, 'address' => trim((string) $data['address'])],
-                [
-                    'label' => 'البيت',
-                    'area' => $data['area'] ?? $customer->area,
-                    'location_id' => $location,
-                    'is_default' => ! CustomerAddress::where('customer_id', $customer->id)->exists(),
-                    'active' => true,
-                ],
-            );
-
-            $fees = $this->settings->json('online.delivery_fee');
-            $fee = isset($data['delivery_fee'])
-                ? round((float) $data['delivery_fee'], 2)
-                : (float) ($fees[$location] ?? 0);
-            if ($fee < 0) {
-                throw new \RuntimeException('رسوم التوصيل مش صحيحة');
-            }
-
-            $order = OnlineOrder::create([
-                'no' => (int) max(9000, (int) OnlineOrder::max('no')) + 1,
-                'token' => Str::random(40),
+            $order = OnlineOrder::create($this->orderPayload([
                 'customer_id' => $customer->id,
                 'address_id' => $address->id,
+                'delivery_area_id' => $resolved['delivery_area_id'],
+                'area' => $resolved['area'],
                 'location_id' => $location,
-                'channel' => 'phone',
+                'channel' => $data['channel'] ?? 'phone',
                 'status' => 'new',
                 'address' => trim((string) $data['address']),
                 'note' => $data['note'] ?? null,
@@ -224,88 +155,126 @@ class OrderService
                 'delivery_fee' => $fee,
                 'est_total' => 0,
                 'handled_by' => $userId,
-            ]);
+                'reservation_id' => $data['reservation_id'] ?? null,
+            ]));
 
-            $est = 0.0;
-            $index = 0;
-            foreach ($lines as $line) {
-                $index++;
-                $price = Price::where('item_id', (int) $line['item_id'])
-                    ->where('location_id', $location)->where('channel', 'app')->value('price');
-
-                if ($price === null) {
-                    throw new \RuntimeException('صنف مش متاح في الفرع ده');
-                }
-
-                $qty = (float) $line['qty'];
-                if ($qty <= 0 || $qty > 50) {
-                    throw new \RuntimeException('الكمية مش صحيحة');
-                }
-
-                OnlineOrderLine::create([
-                    'order_id' => $order->id,
-                    'line' => $index,
-                    'item_id' => (int) $line['item_id'],
-                    'qty' => $qty,
-                    'unit_price' => (float) $price,
-                    'prepared' => 0,
-                ]);
-
-                $est += round($qty * (float) $price, 2);
-            }
-
+            $est = $this->createLines($order, $lines, $location);
             $order->update(['est_total' => round($est, 2)]);
-
             return $order->fresh();
         });
     }
 
-    /**
-     * Branch for a staff order: explicit choice wins; otherwise the
-     * customer's area -> a linked customer address (default first).
-     * Throws when the area has no linked branch.
-     */
-    public function resolveBranch(array $data): string
+    /** @return array{delivery_area_id:int|null,area:?string,location_id:string,delivery_fee:float,source:string} */
+    public function resolveBranchAndArea(array $data, bool $allowManualWithoutArea = true): array
     {
-        if (! empty($data['location_id'])) {
-            $location = (string) $data['location_id'];
-            if (! Location::where('id', $location)->whereIn('type', ['dark', 'shop'])->where('active', true)->exists()) {
-                throw new \RuntimeException('اختار الفرع');
-            }
+        $resolved = $this->areas->resolve(
+            isset($data['delivery_area_id']) && $data['delivery_area_id'] !== '' ? (int) $data['delivery_area_id'] : null,
+            $data['area'] ?? null,
+            ! empty($data['location_id']) ? (string) $data['location_id'] : null,
+            $allowManualWithoutArea
+        );
 
-            return $location;
-        }
+        if ($resolved['location_id']) return $resolved;
 
+        // Backward compat: area text might exist on a customer address.
         $area = trim((string) ($data['area'] ?? ''));
         if ($area !== '') {
             $address = CustomerAddress::where('area', $area)
                 ->whereNotNull('location_id')->where('active', true)
                 ->orderByDesc('is_default')->orderByDesc('id')->first();
-
             if ($address) {
-                return (string) $address->location_id;
+                return [
+                    'delivery_area_id' => $address->delivery_area_id ? (int) $address->delivery_area_id : null,
+                    'area' => $area,
+                    'location_id' => (string) $address->location_id,
+                    'delivery_fee' => $this->areas->fallbackFee((string) $address->location_id),
+                    'source' => 'customer_address',
+                ];
             }
         }
 
-        throw new \RuntimeException('المنطقة دي مش مربوطة بفرع — اختار الفرع بنفسك');
+        throw new \RuntimeException('المنطقة دي مش مربوطة بفرع — اختار الفرع بنفسك أو أضف المنطقة لربطها بفرع.');
     }
 
-    /** @return array{0:int|null,1:string|null} [driver_id, driver display name] */
+    /** BC for old callers. */
+    public function resolveBranch(array $data): string
+    {
+        return $this->resolveBranchAndArea($data, true)['location_id'];
+    }
+
+    private function normalizePhone($phone): string
+    {
+        $phone = preg_replace('/\D+/', '', (string) $phone);
+        if (strlen($phone) < 10 || strlen($phone) > 13) throw new \RuntimeException('رقم الموبايل مش صحيح');
+        return $phone;
+    }
+
+    private function assertCustomerInput(array $data, string $phone): void
+    {
+        if (trim((string) ($data['name'] ?? '')) === '' || trim((string) ($data['address'] ?? '')) === '') {
+            throw new \RuntimeException('اكتب الاسم والعنوان');
+        }
+    }
+
+    private function upsertCustomerAddress(Customer $customer, array $data, array $resolved): CustomerAddress
+    {
+        $addrText = trim((string) $data['address']);
+        $attrs = ['customer_id' => $customer->id, 'address' => $addrText];
+        $values = [
+            'label' => $data['address_label'] ?? 'البيت',
+            'area' => $resolved['area'],
+            'location_id' => $resolved['location_id'],
+            'is_default' => ! CustomerAddress::where('customer_id', $customer->id)->exists(),
+            'active' => true,
+        ];
+        if (Schema::hasColumn('customer_addresses', 'delivery_area_id')) {
+            $values['delivery_area_id'] = $resolved['delivery_area_id'];
+        }
+        return CustomerAddress::updateOrCreate($attrs, $values);
+    }
+
+    private function orderPayload(array $payload): array
+    {
+        $payload['no'] = (int) max(9000, (int) OnlineOrder::max('no')) + 1;
+        $payload['token'] = Str::random(40);
+        $allowed = Schema::getColumnListing('online_orders');
+        return array_intersect_key($payload, array_flip($allowed));
+    }
+
+    private function createLines(OnlineOrder $order, array $lines, string $location): float
+    {
+        $est = 0.0; $index = 0;
+        foreach ($lines as $line) {
+            $qty = (float) ($line['qty'] ?? 0);
+            if ($qty <= 0) continue;
+            $index++;
+            if ($qty > 50) throw new \RuntimeException('الكمية مش صحيحة');
+            $price = Price::where('item_id', (int) $line['item_id'])
+                ->where('location_id', $location)->where('channel', 'app')->value('price');
+            if ($price === null) throw new \RuntimeException('صنف مش متاح في الفرع ده');
+            OnlineOrderLine::create([
+                'order_id' => $order->id,
+                'line' => $index,
+                'item_id' => (int) $line['item_id'],
+                'qty' => $qty,
+                'unit_price' => (float) $price,
+                'prepared' => 0,
+            ]);
+            $est += round($qty * (float) $price, 2);
+        }
+        if ($index === 0) throw new \RuntimeException('السلة فاضية');
+        return $est;
+    }
+
+    /** @return array{0:int|null,1:string|null} */
     public function resolveDriver(?int $driverId, ?string $driverName, string $locationId): array
     {
         if ($driverId !== null) {
             $driver = Driver::where('id', $driverId)->where('active', true)->first();
-
-            if (! $driver || $driver->location_id !== $locationId) {
-                throw new \RuntimeException('الطيار مش مربوط بالفرع ده');
-            }
-
+            if (! $driver || $driver->location_id !== $locationId) throw new \RuntimeException('الطيار مش مربوط بالفرع ده');
             return [(int) $driver->id, $driver->name];
         }
-
-        // Legacy free-text driver name (old orders / seeds).
         $name = trim((string) $driverName);
-
         return [null, $name === '' ? null : $name];
     }
 
@@ -317,209 +286,199 @@ class OrderService
     public function setStatus(OnlineOrder $order, string $status, ?string $driver, ?string $reason, string $userId, ?int $driverId = null): void
     {
         $order = OnlineOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
-
         if ($status === 'cancelled') {
-            if (in_array($order->status, ['delivered', 'cancelled'], true)) {
-                throw new \RuntimeException('الطلب اتقفل');
-            }
-
+            if (in_array($order->status, ['delivered', 'cancelled'], true)) throw new \RuntimeException('الطلب اتقفل');
             OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->update(['removed' => true, 'active_box' => null]);
             $order->update(['status' => 'cancelled', 'cancel_reason' => $reason, 'handled_by' => $userId]);
-
             return;
         }
-
         if ($status === 'accepted' && $order->status === 'new') {
             $order->update(['status' => 'accepted', 'accepted_at' => now(), 'handled_by' => $userId]);
-
             return;
         }
-
         if ($status === 'ready' && in_array($order->status, ['accepted', 'preparing'], true)) {
             $has = OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->exists()
                 || OnlineOrderLine::where('order_id', $order->id)->where('prepared', '>', 0)->exists();
-
-            if (! $has) {
-                throw new \RuntimeException('امسح العلب الأول');
-            }
-
+            if (! $has) throw new \RuntimeException('حضّر الصناديق الأول');
             $order->update(['status' => 'ready', 'ready_at' => now()]);
-
             return;
         }
-
         if ($status === 'out' && $order->status === 'ready') {
-            [$resolvedDriverId, $resolvedDriverName] = $this->resolveDriver($driverId, $driver, $order->location_id);
-
-            if ($resolvedDriverName === null) {
-                throw new \RuntimeException('اختار الطيار من قائمة طيارين الفرع');
-            }
-
-            $order->update([
-                'status' => 'out',
-                'out_at' => now(),
-                'driver' => $resolvedDriverName,
-                'driver_id' => $resolvedDriverId,
-            ]);
-
+            [$resolvedDriverId, $resolvedDriver] = $this->resolveDriver($driverId, $driver, $order->location_id);
+            if (! $resolvedDriver) throw new \RuntimeException('اكتب اسم الطيار');
+            $payload = ['status' => 'out', 'driver' => $resolvedDriver, 'out_at' => now()];
+            if (Schema::hasColumn('online_orders', 'driver_id')) $payload['driver_id'] = $resolvedDriverId;
+            $order->update($payload);
             return;
         }
-
-        throw new \RuntimeException("مينفعش ينتقل من {$order->status} لـ {$status}");
+        if ($status === 'delivered' && $order->status === 'out') {
+            $this->deliver($order, $userId);
+            return;
+        }
+        throw new \RuntimeException('تغيير الحالة مش مسموح');
     }
 
     public function scan(OnlineOrder $order, string $code, ?float $qty): string
     {
         $order = OnlineOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
+        if (! in_array($order->status, ['accepted', 'preparing'], true)) throw new \RuntimeException('الطلب مش في وضع التحضير');
 
-        if (! in_array($order->status, ['accepted', 'preparing'], true)) {
-            throw new \RuntimeException('اقبل الطلب الأول');
-        }
+        $boxQ = Box::where('sn', trim($code));
+        if (Schema::hasColumn('boxes','active')) $boxQ->where('active', true);
+        $box = $boxQ->first();
+        if (! $box) throw new \RuntimeException('العلبة مش موجودة');
+        if ($box->location_id !== $order->location_id) throw new \RuntimeException('العلبة مش في فرع الطلب');
+        if (! in_array($box->status, ['packed','stock'], true)) throw new \RuntimeException('العلبة مش متاحة');
 
-        $line = $this->pos->lookup($order->location_id, $code);
+        $line = OnlineOrderLine::where('order_id', $order->id)->where('item_id', $box->item_id)->first();
+        if (! $line) throw new \RuntimeException('الصنف ده مش في الطلب');
+        $remaining = (float) $line->qty - (float) $line->prepared;
+        if ($remaining <= 0) throw new \RuntimeException('الصنف ده اتجهز كامل');
 
-        $orderLine = OnlineOrderLine::where('order_id', $order->id)
-            ->where('item_id', $line['item_id'])
-            ->orderByRaw('(prepared >= qty) desc')
-            ->orderBy('line')
-            ->first();
+        $boxRemaining = $box->remaining ?? $box->weight ?? $remaining;
+        $take = $qty !== null && $qty > 0 ? min($qty, (float) $boxRemaining) : min($remaining, (float) $boxRemaining);
+        $take = round($take, 3);
+        if ($take <= 0) throw new \RuntimeException('الكمية مش صحيحة');
 
-        if (! $orderLine) {
-            throw new \RuntimeException('الصنف مش في الطلب ده');
-        }
-
-        if ($line['box_sn'] !== null) {
-            if (OnlineOrderBox::where('box_sn', $line['box_sn'])->where('removed', false)->exists()) {
-                throw new \RuntimeException('العلبة محجوزة لطلب تاني');
-            }
-
-            OnlineOrderBox::create([
-                'order_id' => $order->id,
-                'box_sn' => $line['box_sn'],
-                'line' => $orderLine->line,
-                'qty' => $line['qty'],
-                'at' => now(),
-                'active_box' => $line['box_sn'],
-            ]);
-
-            $orderLine->update(['prepared' => $orderLine->prepared + $line['qty']]);
-        } else {
-            $orderLine->update(['prepared' => $orderLine->prepared + ($qty ?? 1)]);
-        }
-
-        if ($order->status === 'accepted') {
-            $order->update(['status' => 'preparing']);
-        }
-
-        return $line['item_name'];
+        OnlineOrderBox::create([
+            'order_id' => $order->id, 'box_sn' => $box->sn, 'line' => $line->line, 'qty' => $take,
+            'removed' => false, 'at' => now(), 'active_box' => $box->sn,
+        ]);
+        $line->update(['prepared' => round((float) $line->prepared + $take, 3)]);
+        $box->update(['status' => 'reserved']);
+        if ($order->status === 'accepted') $order->update(['status' => 'preparing']);
+        return $box->item?->name ?? 'صنف';
     }
 
-    public function unscan(OnlineOrder $order, int $sn): void
+    public function unscan(OnlineOrder $order, int $boxSn): void
     {
         $order = OnlineOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
-
-        if (! in_array($order->status, ['accepted', 'preparing', 'ready'], true)) {
-            throw new \RuntimeException('الطلب خرج');
-        }
-
-        $box = OnlineOrderBox::where('order_id', $order->id)->where('box_sn', $sn)->where('removed', false)->first();
-
-        if (! $box) {
-            throw new \RuntimeException('العلبة دي مش في الطلب');
-        }
-
-        $box->update(['removed' => true, 'active_box' => null]);
-
-        $line = OnlineOrderLine::where('order_id', $order->id)->where('line', $box->line)->first();
-        if ($line) {
-            $line->update(['prepared' => max($line->prepared - $box->qty, 0)]);
-        }
+        if (! in_array($order->status, ['accepted', 'preparing'], true)) throw new \RuntimeException('مينفعش تلغي التحضير دلوقتي');
+        $row = OnlineOrderBox::where('order_id', $order->id)->where('box_sn', $boxSn)->where('removed', false)->first();
+        if (! $row) throw new \RuntimeException('العلبة مش محضرة');
+        $row->update(['removed' => true, 'active_box' => null]);
+        OnlineOrderLine::where('order_id', $order->id)->where('line', $row->line)->decrement('prepared', (float) $row->qty);
+        $still = OnlineOrderBox::where('box_sn', $boxSn)->where('removed', false)->exists();
+        if (! $still) Box::where('sn', $boxSn)->update(['status' => 'packed']);
     }
 
-    /**
-     * Receiving / collection (الشاشة الرابعة): the order must be 'out'.
-     * A collection method is required — it is never silently paid.
-     * The amount must equal the order total. Cash is recorded as custody
-     * of the receiving user on their open shift in this branch
-     * (ShiftCollection, method=cash); instapay/card are recorded for
-     * reports only and do NOT increase custody. Requires an open shift
-     * for the receiver in this branch, otherwise the collection has no
-     * shift/custody to attach to.
-     */
-    public function deliver(OnlineOrder $order, string $method, float $amount, string $userId): float
+    public function deliver(OnlineOrder $order, ?string $userId = null): array
     {
-        if (! in_array($method, OnlineOrder::COLLECTION_METHODS, true)) {
-            throw new \RuntimeException('اختار طريقة التحصيل: كاش أو إنستا باي أو فيزا');
+        $order = OnlineOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
+        $userId = $userId ?: (auth()->id() ?? (string) $order->handled_by ?: 'system');
+        if ($order->status !== 'out') throw new \RuntimeException('الطلب مش خارج للتوصيل');
+
+        $lines = OnlineOrderLine::where('order_id', $order->id)->get();
+        $actual = 0.0;
+        foreach ($lines as $l) { $actual += round((float) $l->prepared * (float) $l->unit_price, 2); }
+        $total = round($actual + (float) $order->delivery_fee, 2);
+
+        $boxes = OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->get();
+        foreach ($boxes as $ob) {
+            $box = Box::where('sn', $ob->box_sn)->lockForUpdate()->first();
+            if (! $box) continue;
+            $left = round(max(0, (float) $box->remaining - (float) $ob->qty), 3);
+            StockMove::create([
+                'box_sn' => $box->sn, 'item_id' => $box->item_id, 'qty' => $ob->qty, 'type' => 'sale_out',
+                'location_id' => $box->location_id,
+                'kind' => 'sale_out',
+                'reason' => 'توصيل طلب أونلاين #'.$order->no, 'ref' => 'online:'.$order->id,
+                'from_location' => $box->location_id, 'by_user' => $userId, 'by' => $userId, 'at' => now(),
+            ]);
+            $box->update(['remaining' => $left, 'sold' => round((float) $box->sold + (float) $ob->qty, 3), 'status' => $left <= 0 ? 'sold' : 'packed']);
         }
 
-        return DB::transaction(function () use ($order, $method, $amount, $userId) {
-            $order = OnlineOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
+        $order->update([
+            'status' => 'delivered', 'delivered_at' => now(), 'subtotal' => round($actual, 2), 'total' => $total,
+            'paid' => in_array($order->pay_method, ['card', 'instapay', 'wallet'], true),
+        ]);
 
-            if ($order->status !== 'out') {
-                throw new \RuntimeException('الطلب لازم يكون خرج مع الطيار');
-            }
+        $result = ['order_no' => $order->no, 'subtotal' => round($actual, 2), 'delivery_fee' => (float) $order->delivery_fee, 'total' => $total, 'collected' => 0.0, 'debt' => 0.0];
+        if ($order->pay_method === 'cash') {
+            $this->collectCash($order->fresh(), $total, 'cash', $userId, 'تحصيل طلب #'.$order->no);
+            $result['collected'] = $total;
+        }
+        return $result;
+    }
 
-            $sub = (float) OnlineOrderLine::where('order_id', $order->id)->get()
-                ->sum(fn ($l) => (float) $l->prepared * (float) $l->unit_price);
-            $total = round($sub + (float) $order->delivery_fee, 2);
+    public function receive(OnlineOrder $order, string $userId, ?float $amount = null, string $method = 'cash'): array
+    {
+        $order = OnlineOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
+        if ($order->status === 'delivered') throw new \RuntimeException('الطلب متسلّم ومحصل بالفعل');
+        if ($order->status !== 'out') throw new \RuntimeException('الطلب مش خارج للتوصيل');
 
-            if (abs(round($amount, 2) - $total) > 0.01) {
-                throw new \RuntimeException('المبلغ لازم يساوي إجمالي الطلب ('.$total.' ج)');
-            }
+        $lines = OnlineOrderLine::where('order_id', $order->id)->get();
+        $actual = 0.0;
+        foreach ($lines as $l) { $actual += round((float) $l->prepared * (float) $l->unit_price, 2); }
+        $total = round($actual + (float) $order->delivery_fee, 2);
+        $amount = $amount ?? $total;
+        if ($amount <= 0 || $amount > $total) throw new \RuntimeException('مبلغ التحصيل مش صحيح');
 
-            $shift = Shift::where('cashier', $userId)
-                ->where('location_id', $order->location_id)
-                ->where('status', 'open')
-                ->lockForUpdate()
-                ->first();
+        $this->deliver($order->fresh(), $userId);
+        $order = OnlineOrder::findOrFail($order->id);
+        $collected = 0.0; $debt = 0.0;
+        if ($amount > 0) {
+            $collected = $this->collectCash($order, $amount, $method, $userId, 'تحصيل طلب #'.$order->no);
+            $debt = round(max(0, $total - $collected), 2);
+            $order->update(['paid' => $debt <= 0.0001]);
+        }
+        return ['order_no' => $order->no, 'subtotal' => round($actual, 2), 'delivery_fee' => (float) $order->delivery_fee, 'total' => $total, 'collected' => $collected, 'debt' => $debt];
+    }
 
-            if (! $shift) {
-                throw new \RuntimeException('افتح وردية في الفرع ده الأول عشان التحصيل يتسجل على عهدتك');
-            }
-
-            foreach (OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->get() as $ob) {
-                $box = Box::where('sn', $ob->box_sn)->lockForUpdate()->first();
-
-                if (! $box || $box->status !== 'stock') {
-                    throw new \RuntimeException('علبة مش متاحة في التسليم');
-                }
-
-                $box->update(['status' => 'sold', 'sold_at' => now()]);
-
-                StockMove::create([
-                    'item_id' => $box->item_id,
-                    'location_id' => $order->location_id,
-                    'qty' => -abs((float) $box->weight),
-                    'kind' => 'sale',
-                    'ref' => 'W'.$order->no,
-                    'box_sn' => $box->sn,
-                ]);
-            }
-
-            foreach (OnlineOrderLine::where('order_id', $order->id)->get() as $line) {
-                $boxed = (float) OnlineOrderBox::where('order_id', $order->id)->where('line', $line->line)->where('removed', false)->sum('qty');
-                $remaining = (float) $line->prepared - $boxed;
-
-                if ($remaining > 0) {
-                    StockMove::create([
-                        'item_id' => $line->item_id,
-                        'location_id' => $order->location_id,
-                        'qty' => -$remaining,
-                        'kind' => 'sale',
-                        'ref' => 'W'.$order->no,
-                    ]);
-                }
-            }
-
-            $order->update([
-                'status' => 'delivered',
-                'delivered_at' => now(),
-                'subtotal' => round($sub, 2),
-                'total' => $total,
-                'paid' => false,
-            ]);
-
-            return $total;
+    private function collectCash(OnlineOrder $order, float $amount, string $method, string $userId, string $note): float
+    {
+        $shiftQ = Shift::query()->where('status', 'open');
+        $shiftQ->where(function ($q) use ($userId, $order) {
+            $q->where('cashier', $userId)->orWhere('open_cashier', $userId);
+            $q->orWhere('location_id', $order->location_id);
         });
+        $shift = $shiftQ->latest('id')->first();
+        if (! $shift) throw new \RuntimeException('افتح وردية الأول قبل التحصيل');
+        if (! in_array($method, ['cash', 'card', 'wallet', 'instapay'], true)) throw new \RuntimeException('طريقة التحصيل مش صحيحة');
+        if ($amount <= 0) return 0.0;
+        $shift = Shift::where('id', $shift->id)->lockForUpdate()->firstOrFail();
+        $payload = [
+            'shift_id' => $shift->id,
+            'order_id' => $order->id,
+            'user_id' => $userId,
+            'amount' => round($amount, 2),
+            'method' => $method === 'instapay' ? 'instapay' : $method,
+            'note' => $note,
+            'collected_at' => now(),
+        ];
+        $cols = Schema::getColumnListing('shift_collections');
+        if (in_array('user_id', $cols, true) && !\App\Models\User::where('id', $userId)->exists()) {
+            $fallback = $shift->cashier ?: $shift->open_cashier ?: $order->handled_by;
+            if ($fallback && \App\Models\User::where('id', $fallback)->exists()) $payload['user_id'] = $fallback;
+            else unset($payload['user_id']);
+        }
+        $payload = array_intersect_key($payload, array_flip($cols));
+        if (in_array('location_id', $cols, true)) $payload['location_id'] = $order->location_id;
+        $line = ShiftCollection::create($payload);
+        $ledger = is_array($shift->cash_ledger) ? $shift->cash_ledger : [];
+        $ledger[] = ['type' => 'order_collect', 'amount' => round($amount, 2), 'method' => $method, 'ref' => $line->id, 'order_no' => $order->no, 'note' => $note, 'at' => now()->toIso8601String()];
+        $shift->update(['cash_ledger' => $ledger]);
+        return (float) $line->amount;
+    }
+
+    public function unpaidOrdersForUser(string $userId)
+    {
+        return OnlineOrder::with('customer')->where('handled_by', $userId)->where('status', 'delivered')->where('pay_method', 'cash')->where('paid', false)->orderByDesc('id')->get();
+    }
+
+    public function driverCustody(string $userId): array
+    {
+        $orders = $this->unpaidOrdersForUser($userId);
+        $collected = (float) ShiftCollection::where('user_id', $userId)->whereIn('order_id', $orders->pluck('id'))->sum('amount');
+        $total = (float) $orders->sum(fn ($o) => (float) $o->total);
+        return ['orders' => $orders, 'count' => $orders->count(), 'total' => round($total, 2), 'collected' => round($collected, 2), 'remaining' => round(max(0, $total - $collected), 2)];
+    }
+
+    public function totalDriverCustody(): float
+    {
+        $ids = OnlineOrder::where('status', 'delivered')->where('pay_method', 'cash')->where('paid', false)->pluck('id');
+        $total = (float) OnlineOrder::whereIn('id', $ids)->sum('total');
+        $collected = (float) ShiftCollection::whereIn('order_id', $ids)->sum('amount');
+        return round(max(0, $total - $collected), 2);
     }
 }

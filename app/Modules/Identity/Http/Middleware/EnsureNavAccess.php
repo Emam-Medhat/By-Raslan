@@ -46,6 +46,7 @@ class EnsureNavAccess
             'expenses.*' => 'nav.expenses',
             'shift-expenses.*' => 'nav.shift_expenses',
             'shifts.*' => 'nav.shifts',
+            'delivery-areas.*' => 'nav.delivery_areas',
             'locations.*' => 'nav.locations',
             'users.*' => 'nav.users',
             'roles.*' => 'nav.roles',

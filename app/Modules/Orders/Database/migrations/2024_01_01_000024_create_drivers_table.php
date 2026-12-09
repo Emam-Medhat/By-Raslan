@@ -16,25 +16,35 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('drivers', function (Blueprint $table) {
-            $table->id();
-            $table->char('user_id', 36)->nullable();
-            $table->string('name');
-            $table->string('phone')->nullable();
-            $table->string('location_id', 64);
-            $table->boolean('active')->default(true);
-            $table->timestamps();
+        if (!Schema::hasTable('drivers')) {
+            Schema::create('drivers', function (Blueprint $table) {
+                $table->id();
+                $table->char('user_id', 36)->nullable();
+                $table->string('name');
+                $table->string('phone')->nullable();
+                $table->string('location_id', 64);
+                $table->boolean('active')->default(true);
+                $table->timestamps();
 
-            $table->foreign('user_id')->references('id')->on('users')->nullOnDelete();
-            $table->foreign('location_id')->references('id')->on('locations')->cascadeOnDelete();
-            $table->index(['location_id', 'active']);
-        });
+                $table->foreign('user_id')->references('id')->on('users')->nullOnDelete();
+                $table->foreign('location_id')->references('id')->on('locations')->cascadeOnDelete();
+                $table->index(['location_id', 'active']);
+            });
+        }
 
         Schema::table('online_orders', function (Blueprint $table) {
-            $table->foreignId('driver_id')->nullable()->after('driver')->constrained('drivers')->nullOnDelete();
-            $table->foreignId('shift_id')->nullable()->after('driver_id')->constrained('shifts')->nullOnDelete();
-            $table->string('collection_method', 10)->nullable()->after('shift_id'); // cash|instapay|card
-            $table->timestamp('collected_at')->nullable()->after('collection_method');
+            if (!Schema::hasColumn('online_orders', 'driver_id')) {
+                $table->foreignId('driver_id')->nullable()->after('driver')->constrained('drivers')->nullOnDelete();
+            }
+            if (!Schema::hasColumn('online_orders', 'shift_id')) {
+                $table->foreignId('shift_id')->nullable()->after('driver_id')->constrained('shifts')->nullOnDelete();
+            }
+            if (!Schema::hasColumn('online_orders', 'collection_method')) {
+                $table->string('collection_method', 10)->nullable()->after('shift_id');
+            }
+            if (!Schema::hasColumn('online_orders', 'collected_at')) {
+                $table->timestamp('collected_at')->nullable()->after('collection_method');
+            }
         });
     }
 

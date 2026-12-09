@@ -1,81 +1,60 @@
 @extends('layouts.app')
-
-@section('title', 'إنشاء طلب — خدمة عملاء')
-@section('page-title', 'إنشاء طلب (خدمة عملاء)')
-
+@section('title','طلب خدمة عملاء جديد')
+@section('page-title','طلب خدمة عملاء جديد')
 @section('content')
-<div class="space-y-4">
-    @if ($errors->any())
-        <div class="ds-card p-4 border-red-200 bg-red-50 text-red-700 text-sm">
-            @foreach ($errors->all() as $e)
-                <div>{{ $e }}</div>
-            @endforeach
-        </div>
-    @endif
-
+<div class="space-y-4" x-data="orderForm()">
+    @if($errors->any())<div class="ds-alert ds-alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
     <form method="POST" action="{{ route('orders.store') }}" class="space-y-4">
         @csrf
         <div class="ds-card p-5 grid gap-4 sm:grid-cols-2">
-            <div>
-                <label class="ds-label">رقم موبايل العميل *</label>
-                <input name="phone" value="{{ old('phone') }}" required class="ds-input" dir="ltr" placeholder="01xxxxxxxxx">
-            </div>
-            <div>
-                <label class="ds-label">اسم العميل *</label>
-                <input name="name" value="{{ old('name') }}" required class="ds-input">
-            </div>
-            <div>
-                <label class="ds-label">العنوان *</label>
-                <input name="address" value="{{ old('address') }}" required class="ds-input">
-            </div>
+            <div><label class="ds-label">رقم موبايل العميل *</label><input name="phone" value="{{ old('phone') }}" required class="ds-input" dir="ltr"></div>
+            <div><label class="ds-label">اسم العميل *</label><input name="name" value="{{ old('name') }}" required class="ds-input"></div>
+            <div class="sm:col-span-2"><label class="ds-label">العنوان *</label><input name="address" value="{{ old('address') }}" required class="ds-input"></div>
             <div>
                 <label class="ds-label">المنطقة</label>
-                <input name="area" value="{{ old('area') }}" class="ds-input" placeholder="مثال: رشدي">
-                <p class="text-xs text-slate-400 mt-1">لو المنطقة مربوطة بفرع، الفرع هيتحدد لوحده. لو مش مربوطة، اختار الفرع بنفسك.</p>
-            </div>
-            <div>
-                <label class="ds-label">الفرع (اختياري — يحدد من المنطقة لو فاضي)</label>
-                <select name="location_id" class="ds-input">
-                    <option value="">— تلقائي من المنطقة —</option>
-                    @foreach ($branches as $branch)
-                        <option value="{{ $branch->id }}" @selected(old('location_id') == $branch->id)>{{ $branch->name }}</option>
+                <select name="delivery_area_id" class="ds-input" x-model="deliveryAreaId" @change="onAreaChange()">
+                    <option value="">— اختر المنطقة —</option>
+                    @foreach($deliveryAreas as $area)
+                        <option value="{{ $area->id }}" data-location="{{ $area->location_id }}" data-fee="{{ $area->delivery_fee }}" @selected((string)old('delivery_area_id')===(string)$area->id)>{{ $area->name }} — {{ $area->location?->name }}</option>
                     @endforeach
                 </select>
+                <input type="hidden" name="area" x-model="areaName" value="{{ old('area') }}">
+                <p class="text-xs text-slate-400 mt-1">اختيار المنطقة يحدد الفرع تلقائيًا. إذا لم تكن مربوطة، اختر الفرع يدويًا.</p>
             </div>
             <div>
-                <label class="ds-label">رسوم التوصيل (ج.م)</label>
-                <input name="delivery_fee" type="number" step="0.01" min="0" value="{{ old('delivery_fee') }}" class="ds-input" placeholder="افتراضي من إعدادات الفرع">
-            </div>
-            <div>
-                <label class="ds-label">طريقة الدفع المتوقعة</label>
-                <select name="pay_method" class="ds-input">
-                    <option value="cash" @selected(old('pay_method', 'cash') == 'cash')>كاش</option>
-                    <option value="instapay" @selected(old('pay_method') == 'instapay')>إنستا باي</option>
-                    <option value="card" @selected(old('pay_method') == 'card')>فيزا / محفظة</option>
+                <label class="ds-label">الفرع</label>
+                <select name="location_id" class="ds-input" x-model="locationId">
+                    <option value="">— تلقائي من المنطقة —</option>
+                    @foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(old('location_id')===$branch->id)>{{ $branch->name }}</option>@endforeach
                 </select>
             </div>
-            <div>
-                <label class="ds-label">ملاحظات</label>
-                <input name="note" value="{{ old('note') }}" class="ds-input">
-            </div>
+            <div><label class="ds-label">رسوم التوصيل (ج.م)</label><input name="delivery_fee" type="number" step="0.01" min="0" x-model="deliveryFee" value="{{ old('delivery_fee') }}" class="ds-input"></div>
+            <div><label class="ds-label">طريقة الدفع</label><select name="pay_method" class="ds-input">@foreach(['cash'=>'كاش','instapay'=>'إنستا باي','card'=>'فيزا','wallet'=>'محفظة'] as $k=>$v)<option value="{{ $k }}" @selected(old('pay_method','cash')===$k)>{{ $v }}</option>@endforeach</select></div>
+            <div class="sm:col-span-2"><label class="ds-label">ملاحظات</label><input name="note" value="{{ old('note') }}" class="ds-input"></div>
         </div>
-
         <div class="ds-card p-5">
-            <h3 class="font-bold mb-2">الأصناف والكميات</h3>
-            <p class="text-xs text-slate-400 mb-3">اكتب الكمية جنب الصنف المطلوب بس. السعر بيتحدد من أسعار الفرع (قناة التطبيق).</p>
-            <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                @foreach ($items as $i => $item)
-                    <div class="flex items-center gap-2 rounded border border-slate-200 px-3 py-2">
-                        <input type="hidden" name="lines[{{ $i }}][item_id]" value="{{ $item->id }}">
-                        <span class="flex-1 text-sm font-semibold">{{ $item->name }} <span class="text-xs text-slate-400">({{ $item->unit }})</span></span>
-                        <input type="number" name="lines[{{ $i }}][qty]" step="0.001" min="0" value="0" class="w-20 rounded border border-slate-300 px-2 py-1 text-center" dir="ltr">
-                    </div>
-                @endforeach
-            </div>
+            <div class="flex items-center justify-between mb-3"><h3 class="font-bold">الأصناف</h3><button type="button" class="ds-btn ds-btn-sm ds-btn-secondary" @click="addLine()">+ صنف</button></div>
+            <template x-for="(line,i) in lines" :key="i">
+                <div class="grid gap-2 sm:grid-cols-12 mb-2">
+                    <div class="sm:col-span-8"><select class="ds-input" :name="`lines[${i}][item_id]`" x-model="line.item_id" required><option value="">اختر الصنف</option>@foreach($items as $item)<option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</option>@endforeach</select></div>
+                    <div class="sm:col-span-3"><input class="ds-input" type="number" step="0.001" min="0.001" :name="`lines[${i}][qty]`" x-model="line.qty" required></div>
+                    <div class="sm:col-span-1"><button type="button" class="ds-btn ds-btn-sm ds-btn-danger w-full" @click="removeLine(i)">×</button></div>
+                </div>
+            </template>
         </div>
-
-        <button class="ds-btn ds-btn-primary rounded px-4 py-2 font-bold">إنشاء الطلب</button>
-        <a href="{{ route('orders.index') }}" class="text-sm text-slate-500">رجوع للطلبات</a>
+        <div class="flex gap-2"><button class="ds-btn ds-btn-primary">إنشاء الطلب</button><a href="{{ route('orders.index') }}" class="ds-btn ds-btn-secondary">رجوع</a></div>
     </form>
 </div>
+<script>
+function orderForm(){
+    const oldLines = @json(old('lines'));
+    const initial = Array.isArray(oldLines) ? Object.values(oldLines) : [{item_id:'',qty:1}];
+    return {
+        deliveryAreaId:@json((string)old('delivery_area_id','')), locationId:@json((string)old('location_id','')), deliveryFee:@json(old('delivery_fee')), areaName:@json(old('area','')),
+        lines: initial.map(l=>({item_id:String(l.item_id||''),qty:l.qty||1})),
+        addLine(){this.lines.push({item_id:'',qty:1})}, removeLine(i){if(this.lines.length>1)this.lines.splice(i,1)},
+        onAreaChange(){ const el=this.$root.querySelector(`select[name=delivery_area_id] option[value="${this.deliveryAreaId}"]`); if(!el) return; this.locationId=el.dataset.location||this.locationId; this.areaName=el.textContent.split('—')[0].trim(); if(!this.deliveryFee) this.deliveryFee=el.dataset.fee||''; }
+    }
+}
+</script>
 @endsection

@@ -21,10 +21,18 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('sales_returns', function (Blueprint $table) {
-            $table->string('destination', 12)->default('stock')->after('location_id');
-            $table->string('refund_method', 10)->default('cash')->after('destination');
-            $table->decimal('refund_amount', 12, 2)->default(0)->after('refund_method');
-            $table->foreignId('shift_id')->nullable()->after('sale_id')->constrained('shifts')->nullOnDelete();
+            if (!Schema::hasColumn('sales_returns', 'destination')) {
+                $table->string('destination', 12)->default('stock')->after('location_id');
+            }
+            if (!Schema::hasColumn('sales_returns', 'refund_method')) {
+                $table->string('refund_method', 10)->default('cash')->after('destination');
+            }
+            if (!Schema::hasColumn('sales_returns', 'refund_amount')) {
+                $table->decimal('refund_amount', 12, 2)->default(0)->after('refund_method');
+            }
+            if (!Schema::hasColumn('sales_returns', 'shift_id')) {
+                $table->foreignId('shift_id')->nullable()->after('sale_id')->constrained('shifts')->nullOnDelete();
+            }
         });
     }
 

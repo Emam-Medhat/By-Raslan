@@ -51,6 +51,7 @@ class AccessRegistry
             ]],
             ['key' => 'admin', 'label' => 'الإدارة', 'links' => [
                 self::l('nav.locations', 'المواقع والفروع', 'store', 'locations.index'),
+                self::l('nav.delivery_areas', 'مناطق التوصيل', 'map-pin', 'delivery-areas.index'),
                 self::l('nav.users', 'المستخدمون', 'users', 'users.index'),
                 self::l('nav.roles', 'الأدوار والصلاحيات', 'shield-check', 'roles.index'),
                 self::l('nav.notifications', 'الإشعارات', 'bell', 'notifications.index'),
@@ -129,6 +130,7 @@ class AccessRegistry
             'nav.shifts' => ['acc.view'],
             'nav.shift_expenses' => ['acc.view'],
             'nav.locations' => ['settings.edit'],
+            'nav.delivery_areas' => ['settings.edit'],
             'nav.users' => ['users.manage'],
             'nav.roles' => ['users.manage'],
             'nav.notifications' => [],

@@ -16,7 +16,8 @@ class SalesReturn extends Model
 
     protected $fillable = [
         'no', 'sale_id', 'location_id', 'subtotal', 'total', 'status', 'destination',
-        'destination_location_id', 'reason', 'by', 'at', 'decided_by', 'decided_at',
+        'destination_location_id', 'refund_method', 'refund_amount', 'shift_id',
+        'reason', 'by', 'at', 'decided_by', 'decided_at',
     ];
 
     protected function casts(): array
@@ -35,5 +36,26 @@ class SalesReturn extends Model
     public function sale(): BelongsTo
     {
         return $this->belongsTo(Sale::class);
+    }
+
+    public function destinationLabel(): string
+    {
+        return match ($this->destination) {
+            'stock' => 'مخزون',
+            'waste' => 'هالك',
+            'donation', 'donated' => 'تبرع',
+            'mixed' => 'متعدد',
+            default => (string) ($this->destination ?? '—'),
+        };
+    }
+
+    public function refundMethodLabel(): string
+    {
+        return match ($this->refund_method ?? 'cash') {
+            'cash' => 'نقدي',
+            'card' => 'بطاقة',
+            'none' => 'بدون رد',
+            default => (string) $this->refund_method,
+        };
     }
 }

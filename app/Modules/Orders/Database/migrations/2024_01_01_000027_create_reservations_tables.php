@@ -23,6 +23,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (!Schema::hasTable('reservations')) {
         Schema::create('reservations', function (Blueprint $table) {
             $table->id();
             $table->foreignId('customer_id')->constrained('customers')->cascadeOnDelete();
@@ -41,7 +42,9 @@ return new class extends Migration
             $table->index(['reservation_date', 'status']);
             $table->index(['location_id', 'reservation_date']);
         });
+        }
 
+        if (!Schema::hasTable('reservation_lines')) {
         Schema::create('reservation_lines', function (Blueprint $table) {
             $table->id();
             $table->foreignId('reservation_id')->constrained('reservations')->cascadeOnDelete();
@@ -52,13 +55,16 @@ return new class extends Migration
 
             $table->unique(['reservation_id', 'line']);
         });
+        }
 
+        if (!Schema::hasTable('factory_reports')) {
         Schema::create('factory_reports', function (Blueprint $table) {
             $table->id();
             $table->date('date')->unique();
             $table->json('payload');
             $table->timestamps();
         });
+        }
     }
 
     public function down(): void
