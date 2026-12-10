@@ -69,7 +69,10 @@ class ItemController
             'family_id' => ['nullable', 'exists:families,id'],
             'kind' => ['required', 'string', 'in:'.implode(',', array_keys(Item::KINDS))],
             'unit' => ['required', 'string', 'max:20'],
+            'sold_by' => ['nullable', 'string', 'in:weight,piece'],
             'scale_plu' => ['nullable', 'string', 'regex:/^\d{1,6}$/'],
+            'shelf_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'tags' => ['nullable', 'string', 'max:500'],
             'barcodes' => ['nullable', 'string', 'max:1000'],
             'active' => ['sometimes', 'boolean'],
         ];
@@ -86,7 +89,10 @@ class ItemController
             'kind.in' => 'نوع الصنف غير صحيح.',
             'unit.required' => 'اكتب وحدة البيع (مثال: كرتونة).',
             'unit.max' => 'الوحدة أطول من المسموح (20 حرف).',
+            'sold_by.in' => 'طريقة البيع غير صحيحة.',
             'scale_plu.regex' => 'كود الميزان لازم يكون من رقم إلى 6 أرقام، من غير حروف أو رموز.',
+            'shelf_days.integer' => 'مدة الصلاحية لازم تكون رقم أيام.',
+            'shelf_days.min' => 'مدة الصلاحية لازم تكون صفر أو أكثر.',
             'barcodes.max' => 'الباركود طويل جداً (الحد 1000 حرف).',
             'active.boolean' => 'قيمة «مفعّل» غير صحيحة.',
         ];
@@ -100,7 +106,10 @@ class ItemController
             'family_id' => 'العائلة',
             'kind' => 'النوع',
             'unit' => 'الوحدة',
+            'sold_by' => 'يباع بـ',
             'scale_plu' => 'PLU الميزان',
+            'shelf_days' => 'مدة الصلاحية (يوم)',
+            'tags' => 'الوسوم',
             'barcodes' => 'الباركود',
             'active' => 'مفعّل',
         ];
@@ -108,20 +117,38 @@ class ItemController
 
     public function storeFamily(Request $request): RedirectResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
-        Family::firstOrCreate(['name' => $data['name']]);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'parent_id' => ['nullable', 'exists:families,id'],
+            'tag' => ['nullable', 'string', 'max:60'],
+        ]);
+        Family::firstOrCreate(['name' => $data['name']], [
+            'parent_id' => ! empty($data['parent_id']) ? $data['parent_id'] : null,
+            'tag' => ! empty($data['tag']) ? ltrim(trim((string) $data['tag']), '#') : null,
+        ]);
 
         return back()->with('status', 'تمت إضافة العائلة');
     }
 
     private function payload(Request $request): array
     {
+        $tags = collect(preg_split('/[\s,،]+/u', (string) $request->input('tags', ''), -1, PREG_SPLIT_NO_EMPTY) ?: [])
+            ->map(fn ($t) => ltrim(trim((string) $t), '#'))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $unit = (string) $request->input('unit');
+        $soldBy = $request->input('sold_by') ?: ($unit === 'قطعة' ? 'piece' : 'weight');
         return [
             'name' => $request->input('name'),
             'family_id' => $request->input('family_id') ?: null,
             'kind' => $request->input('kind'),
-            'unit' => $request->input('unit'),
+            'unit' => $unit,
+            'sold_by' => $soldBy,
             'scale_plu' => $request->input('scale_plu') ?: null,
+            'shelf_days' => $request->input('shelf_days') !== null && $request->input('shelf_days') !== '' ? (int) $request->input('shelf_days') : null,
+            'tags' => $tags ?: null,
             'active' => $request->boolean('active', true),
         ];
     }

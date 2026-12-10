@@ -42,7 +42,7 @@ class Location extends Model
 
     public function children(): HasMany
     {
-        return $this->belongsTo(Location::class, 'parent_id');
+        return $this->hasMany(Location::class, 'parent_id');
     }
 
     /** Users assigned to this location (with role + per-location permissions). */

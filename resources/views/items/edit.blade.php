@@ -35,12 +35,27 @@
                 <input name="unit" value="{{ old('unit', $item->unit) }}" class="w-full ds-input">
             </div>
             <div>
+                <label class="block text-sm font-semibold mb-1">يباع بـ</label>
+                <select name="sold_by" class="w-full ds-input">
+                    <option value="weight" @selected(old('sold_by', $item->sold_by ?? ($item->unit === 'قطعة' ? 'piece' : 'weight')) === 'weight')>بالوزن</option>
+                    <option value="piece" @selected(old('sold_by', $item->sold_by ?? ($item->unit === 'قطعة' ? 'piece' : 'weight')) === 'piece')>بالقطعة</option>
+                </select>
+            </div>
+            <div>
                 <label class="block text-sm font-semibold mb-1">PLU الميزان</label>
                 <input name="scale_plu" value="{{ old('scale_plu', $item->scale_plu) }}" class="w-full ds-input" dir="ltr">
+            </div>
+            <div>
+                <label class="block text-sm font-semibold mb-1">مدة الصلاحية (يوم)</label>
+                <input name="shelf_days" type="number" min="0" value="{{ old('shelf_days', $item->shelf_days) }}" class="w-full ds-input" dir="ltr">
             </div>
             <div class="sm:col-span-2">
                 <label class="block text-sm font-semibold mb-1">الباركود (افصل بفاصلة)</label>
                 <input name="barcodes" value="{{ old('barcodes', $item->barcodes->pluck('code')->implode(', ')) }}" class="w-full ds-input" dir="ltr">
+            </div>
+            <div class="sm:col-span-2">
+                <label class="block text-sm font-semibold mb-1">وسوم (افصل بفاصلة)</label>
+                <input name="tags" value="{{ old('tags', is_array($item->tags) ? implode(', ', $item->tags) : ($item->tags ?? '')) }}" class="w-full ds-input">
             </div>
         </div>
         <label class="flex items-center gap-2 text-sm">

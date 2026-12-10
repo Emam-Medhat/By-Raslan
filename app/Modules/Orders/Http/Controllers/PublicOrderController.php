@@ -95,11 +95,12 @@ class PublicOrderController
     public function appConfig(): JsonResponse
     {
         $branches = $this->orders->branches();
+        $settings = app(\App\Modules\Settings\Services\SettingsService::class);
 
         return response()->json([
             'brands' => ['rostos' => 'روستوز', 'market' => 'رسلان ماركت', 'oricci' => 'تودزي'],
-            'note' => 'السعر النهائي بيتحسب بالوزن الفعلي للعلبة',
-            'test_mode' => false,
+            'note' => (string) $settings->get('online.weight_note', 'السعر النهائي بيتحسب بالوزن الفعلي للعلبة'),
+            'test_mode' => (bool) $settings->bool('app.test_mode', false),
             'branches' => $branches,
         ]);
     }
@@ -168,7 +169,11 @@ class PublicOrderController
             if (isset($payload['p_address']) && ! isset($payload['location_id'])) {
                 $addr = \App\Modules\Orders\Models\CustomerAddress::find($payload['p_address']);
                 if (! $addr) return response()->json(['message' => 'اختار العنوان'], 422);
-                $customer = $addr->customer;
+                $authed = $this->mobileCustomer($r);
+                if ($authed && (int) $addr->customer_id !== (int) $authed->id) {
+                    return response()->json(['message' => 'العنوان غير صحيح'], 403);
+                }
+                $customer = $authed ?: $addr->customer;
                 $payload = array_merge($payload, [
                     'location_id' => $addr->location_id,
                     'name' => $customer?->name ?? '',
@@ -185,27 +190,30 @@ class PublicOrderController
             return response()->json([['order_no' => $result['no'], 'token' => $result['token'], 'est_total' => $result['est_total']]]);
         } catch (\RuntimeException $e) { return response()->json(['message' => $e->getMessage()], 422); }
     }
+    private function mobileCustomer(Request $r): ?\App\Modules\Orders\Models\Customer
+    {
+        return \App\Modules\Orders\Http\Controllers\MobileAuthController::customerFromRequest($r);
+    }
+
     public function rpcAppMe(Request $r): JsonResponse
     {
-        $u = $r->user();
-        if (! $u) return response()->json(['message' => 'سجّل دخول الأول'], 401);
-        $c = \App\Modules\Orders\Models\Customer::where('auth_id', $u->id)->orWhere('phone', $u->phone)->first();
-        if (! $c) return response()->json(['id' => null, 'name' => $u->name, 'phone' => $u->phone, 'addresses' => []]);
+        $c = $this->mobileCustomer($r);
+        if (! $c) return response()->json(['message' => 'سجّل دخول الأول'], 401);
         $addrs = \App\Modules\Orders\Models\CustomerAddress::where('customer_id', $c->id)->where('active', true)->orderByDesc('is_default')->orderBy('id')->get();
         return response()->json(['id' => $c->id, 'name' => $c->name, 'phone' => $c->phone, 'addresses' => $addrs->map(fn($a)=>['id'=>$a->id,'label'=>$a->label,'area'=>$a->area,'address'=>$a->address,'location_id'=>$a->location_id,'is_default'=>$a->is_default])->values()]);
     }
     public function rpcSaveName(Request $r): JsonResponse
     {
-        $u = $r->user(); if (! $u) return response()->json(['message' => 'سجّل دخول الأول'], 401);
+        $c = $this->mobileCustomer($r);
+        if (! $c) return response()->json(['message' => 'سجّل دخول الأول'], 401);
         $name = trim((string) $r->input('p_name', '')); if ($name === '') return response()->json(['message' => 'اكتب اسمك'], 422);
-        $c = \App\Modules\Orders\Models\Customer::firstOrCreate(['phone' => $u->phone ?? $u->id], ['name' => $name, 'auth_id' => $u->id]);
-        $c->update(['name' => $name, 'auth_id' => $u->id]);
+        $c->update(['name' => $name]);
         return response()->json(null);
     }
     public function rpcSaveAddress(Request $r): JsonResponse
     {
-        $u = $r->user(); if (! $u) return response()->json(['message' => 'سجّل دخول الأول'], 401);
-        $c = \App\Modules\Orders\Models\Customer::firstOrCreate(['phone' => $u->phone ?? $u->id], ['name' => $u->name ?? '', 'auth_id' => $u->id]);
+        $c = $this->mobileCustomer($r);
+        if (! $c) return response()->json(['message' => 'سجّل دخول الأول'], 401);
         $addr = trim((string) $r->input('p_address', '')); if ($addr === '') return response()->json(['message' => 'اكتب العنوان'], 422);
         $def = (bool) $r->input('p_default', false);
         if ($def) \App\Modules\Orders\Models\CustomerAddress::where('customer_id', $c->id)->update(['is_default' => false]);
@@ -216,16 +224,15 @@ class PublicOrderController
     }
     public function rpcRemoveAddress(Request $r): JsonResponse
     {
-        $u = $r->user(); if (! $u) return response()->json(['message' => 'سجّل دخول الأول'], 401);
-        $c = \App\Modules\Orders\Models\Customer::where('auth_id', $u->id)->orWhere('phone', $u->phone)->first();
-        if ($c) \App\Modules\Orders\Models\CustomerAddress::where('id', $r->input('p_id'))->where('customer_id', $c->id)->update(['active' => false, 'is_default' => false]);
+        $c = $this->mobileCustomer($r);
+        if (! $c) return response()->json(['message' => 'سجّل دخول الأول'], 401);
+        \App\Modules\Orders\Models\CustomerAddress::where('id', $r->input('p_id'))->where('customer_id', $c->id)->update(['active' => false, 'is_default' => false]);
         return response()->json(null);
     }
     public function rpcMyOrders(Request $r): JsonResponse
     {
-        $u = $r->user(); if (! $u) return response()->json(['message' => 'سجّل دخول الأول'], 401);
-        $c = \App\Modules\Orders\Models\Customer::where('auth_id', $u->id)->orWhere('phone', $u->phone)->first();
-        if (! $c) return response()->json([]);
+        $c = $this->mobileCustomer($r);
+        if (! $c) return response()->json(['message' => 'سجّل دخول الأول'], 401);
         $orders = \App\Modules\Orders\Models\OnlineOrder::with(['lines.item','location'])->where('customer_id', $c->id)->orderByDesc('id')->limit(30)->get();
         return response()->json($orders->map(fn($o)=>[
             'no'=>$o->no,'token'=>$o->token,'status'=>$o->status,'created_at'=>$o->created_at,
@@ -235,14 +242,31 @@ class PublicOrderController
     }
     public function rpcRequestDelete(Request $r): JsonResponse
     {
-        $u = $r->user(); if (! $u) return response()->json(['message' => 'سجّل دخول الأول'], 401);
-        // Best-effort: flag request; real deletion flow should be reviewed.
-        \Illuminate\Support\Facades\Log::info('app_request_delete', ['user_id' => $u->id]);
+        $c = $this->mobileCustomer($r);
+        if (! $c) return response()->json(['message' => 'سجّل دخول الأول'], 401);
+        \Illuminate\Support\Facades\Log::info('app_request_delete', ['customer_id' => $c->id]);
         return response()->json(null);
     }
     public function rpcTestLogin(Request $r): JsonResponse
     {
-        // Supabase-specific test login; not supported in Laravel auth.
-        return response()->json(['message' => 'Not supported in Laravel build'], 501);
+        if (! config('app.debug') && ! app()->environment('local')) {
+            return response()->json(['message' => 'Not supported'], 403);
+        }
+        // Dev helper: create/find customer by phone and issue token.
+        $phone = preg_replace('/\D/', '', (string) $r->input('p_phone', '')) ?? '';
+        if (str_starts_with($phone, '20')) $phone = '0'.substr($phone, 2);
+        if (! preg_match('/^01[0125]\d{8}$/', $phone)) return response()->json(['message' => 'رقم غير صحيح'], 422);
+        $customer = \App\Modules\Orders\Models\Customer::firstOrCreate(['phone' => $phone], ['name' => '']);
+        $plain = \Illuminate\Support\Str::random(80);
+        \Illuminate\Support\Facades\DB::table('customer_auth_tokens')->insert([
+            'customer_id' => $customer->id,
+            'token_hash' => hash('sha256', $plain),
+            'device' => 'test-login',
+            'last_used_at' => now(),
+            'expires_at' => now()->addDays(90),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        return response()->json(['token' => $plain, 'customer' => ['id'=>$customer->id,'phone'=>$customer->phone,'name'=>$customer->name]]);
     }
 }

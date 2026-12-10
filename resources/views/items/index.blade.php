@@ -118,14 +118,32 @@
                         @error('unit') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
+                        <label class="ds-label">يباع بـ</label>
+                        <select name="sold_by" class="ds-input @error('sold_by') !border-red-400 @enderror">
+                            <option value="weight" @selected(old('_form') === 'item_create' ? old('sold_by','weight')==='weight' : true)>بالوزن</option>
+                            <option value="piece" @selected(old('_form') === 'item_create' && old('sold_by')==='piece')>بالقطعة</option>
+                        </select>
+                        @error('sold_by') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
                         <label class="ds-label">PLU الميزان</label>
                         <input name="scale_plu" value="{{ old('_form') === 'item_create' ? old('scale_plu') : '' }}" class="ds-input @error('scale_plu') !border-red-400 @enderror" dir="ltr" placeholder="مثال: 101">
                         @error('scale_plu') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="ds-label">مدة الصلاحية (يوم)</label>
+                        <input name="shelf_days" type="number" min="0" value="{{ old('_form') === 'item_create' ? old('shelf_days') : '' }}" class="ds-input @error('shelf_days') !border-red-400 @enderror" dir="ltr">
+                        @error('shelf_days') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div class="sm:col-span-2">
                         <label class="ds-label">الباركود</label>
                         <input name="barcodes" value="{{ old('_form') === 'item_create' ? old('barcodes') : '' }}" class="ds-input @error('barcodes') !border-red-400 @enderror" dir="ltr" placeholder="افصل بين الأكواد بفاصلة">
                         @error('barcodes') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="ds-label">وسوم (افصل بفاصلة)</label>
+                        <input name="tags" value="{{ old('_form') === 'item_create' ? old('tags') : '' }}" class="ds-input @error('tags') !border-red-400 @enderror" placeholder="مثال: لحوم, عروض">
+                        @error('tags') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                     </div>
                     <label class="flex items-center gap-2 text-sm sm:col-span-2">
                         <input type="hidden" name="active" value="0">

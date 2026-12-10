@@ -73,16 +73,37 @@ Route::prefix('api/v1')->group(function () {
     Route::get('/app-config', [PublicOrderController::class, 'rpcAppConfig']);
     Route::get('/app-menu', [PublicOrderController::class, 'rpcAppMenu']);
     Route::get('/app-track-order', [PublicOrderController::class, 'rpcTrackOrder']);
-    Route::middleware('auth:sanctum')->group(function () {
-        Route::post('/app-place-order', [PublicOrderController::class, 'rpcAppPlaceOrder']);
-        Route::get('/app-me', [PublicOrderController::class, 'rpcAppMe']);
-        Route::post('/app-save-name', [PublicOrderController::class, 'rpcSaveName']);
-        Route::post('/app-save-address', [PublicOrderController::class, 'rpcSaveAddress']);
-        Route::post('/app-remove-address', [PublicOrderController::class, 'rpcRemoveAddress']);
-        Route::get('/app-my-orders', [PublicOrderController::class, 'rpcMyOrders']);
-        Route::post('/app-request-delete', [PublicOrderController::class, 'rpcRequestDelete']);
-        Route::post('/app-test-login', [PublicOrderController::class, 'rpcTestLogin']);
-    });
+    // No sanctum in this project; customer auth is handled via bearer token inside controller.
+    Route::post('/app-place-order', [PublicOrderController::class, 'rpcAppPlaceOrder']);
+    Route::get('/app-me', [PublicOrderController::class, 'rpcAppMe']);
+    Route::post('/app-save-name', [PublicOrderController::class, 'rpcSaveName']);
+    Route::post('/app-save-address', [PublicOrderController::class, 'rpcSaveAddress']);
+    Route::post('/app-remove-address', [PublicOrderController::class, 'rpcRemoveAddress']);
+    Route::get('/app-my-orders', [PublicOrderController::class, 'rpcMyOrders']);
+    Route::post('/app-request-delete', [PublicOrderController::class, 'rpcRequestDelete']);
+    Route::post('/app-test-login', [PublicOrderController::class, 'rpcTestLogin']);
+});
+
+// Mobile app API (Supabase-compatible RPC shape) used by Expo apps.
+Route::prefix('api')->group(function () {
+    Route::post('/rpc/app_config', [PublicOrderController::class, 'rpcAppConfig']);
+    Route::post('/rpc/app_menu', [PublicOrderController::class, 'rpcAppMenu']);
+    Route::post('/rpc/track_order', [PublicOrderController::class, 'rpcTrackOrder']);
+    Route::post('/rpc/app_register_push', [PublicOrderController::class, 'rpcRegisterPush']);
+    Route::post('/rpc/app_place_order', [PublicOrderController::class, 'rpcAppPlaceOrder']);
+    Route::post('/rpc/app_test_login', [PublicOrderController::class, 'rpcTestLogin']);
+    Route::post('/rpc/app_me', [PublicOrderController::class, 'rpcAppMe']);
+    Route::post('/rpc/app_save_name', [PublicOrderController::class, 'rpcSaveName']);
+    Route::post('/rpc/app_save_address', [PublicOrderController::class, 'rpcSaveAddress']);
+    Route::post('/rpc/app_remove_address', [PublicOrderController::class, 'rpcRemoveAddress']);
+    Route::post('/rpc/app_my_orders', [PublicOrderController::class, 'rpcMyOrders']);
+    Route::post('/rpc/app_request_delete', [PublicOrderController::class, 'rpcRequestDelete']);
+
+    Route::post('/auth/send-otp', [\App\Modules\Orders\Http\Controllers\MobileAuthController::class, 'sendOtp']);
+    Route::post('/auth/verify-otp', [\App\Modules\Orders\Http\Controllers\MobileAuthController::class, 'verifyOtp']);
+    Route::post('/auth/anonymous', [\App\Modules\Orders\Http\Controllers\MobileAuthController::class, 'anonymous']);
+    Route::post('/auth/logout', [\App\Modules\Orders\Http\Controllers\MobileAuthController::class, 'logout']);
+    Route::get('/auth/session', [\App\Modules\Orders\Http\Controllers\MobileAuthController::class, 'session']);
 });
 
 // Public storefront

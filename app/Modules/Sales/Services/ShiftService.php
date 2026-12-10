@@ -75,6 +75,15 @@ class ShiftService
             return 0.0;
         }
 
+        $consumed = CashTransfer::where('from_shift_id', $last->id)
+            ->where('type', 'to_next_shift')
+            ->whereNotNull('to_shift_id')
+            ->when($excludeShiftId, fn ($q) => $q->where('to_shift_id', '!=', $excludeShiftId))
+            ->exists();
+        if ($consumed) {
+            return 0.0;
+        }
+
         $openedAfter = Shift::where('location_id', $locationId)
             ->when($excludeShiftId, fn ($q) => $q->where('id', '!=', $excludeShiftId))
             ->where('opened_at', '>', $last->closed_at)
@@ -127,7 +136,9 @@ class ShiftService
 
             $totals = $this->shiftTotals($shift);
             $expected = $totals['expected_cash'];
-            $carryover = round($expected, 2); // cumulative custody: not reset
+            // When actual drawer count is provided, it is the custody carried forward;
+            // otherwise fall back to expected cash.
+            $carryover = round($countedCash !== null ? (float) $countedCash : $expected, 2);
 
             if ($carryover > 0) {
                 CashTransfer::updateOrCreate(

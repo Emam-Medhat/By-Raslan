@@ -23,7 +23,6 @@ Route::middleware(['auth', 'active', 'nav.access'])->group(function () {
         ->name('stock.dispose');
 
     Route::post('/stock/dispose', [StockController::class, 'dispose'])
-        ->middleware('perm:stock.adjust')
         ->name('stock.dispose.store');
 
     Route::post('/boxes/resolve-missing', [BoxController::class, 'resolveMissing'])

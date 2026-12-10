@@ -14,6 +14,12 @@ Route::middleware(['auth', 'active', 'nav.access'])->group(function () {
         ->middleware('perm:acc.post')->name('expenses.store');
     Route::post('/accounts/expenses/{expense}/decide', [ExpenseController::class, 'decide'])
         ->middleware('perm:acc.approve')->name('expenses.decide');
+    Route::post('/accounts/expense-categories', [ExpenseController::class, 'storeCategory'])
+        ->middleware('perm:acc.approve')->name('expenses.categories.store');
+    Route::put('/accounts/expense-categories/{category}', [ExpenseController::class, 'updateCategory'])
+        ->middleware('perm:acc.approve')->name('expenses.categories.update');
+    Route::delete('/accounts/expense-categories/{category}', [ExpenseController::class, 'destroyCategory'])
+        ->middleware('perm:acc.approve')->name('expenses.categories.destroy');
 
     Route::get('/accounts/suppliers', [AccountController::class, 'suppliers'])
         ->middleware('perm:acc.view')->name('accounts.suppliers.index');

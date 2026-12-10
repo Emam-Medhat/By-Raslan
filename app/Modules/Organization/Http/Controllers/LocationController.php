@@ -19,7 +19,7 @@ class LocationController
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'id' => ['required', 'string', 'max:64', 'unique:locations,id'],
+            'id' => ['required', 'string', 'max:64', 'regex:/^[a-z0-9-]+$/', 'unique:locations,id'],
             'name' => ['required', 'string', 'max:120'],
             'type' => ['required', 'string', 'in:'.implode(',', array_keys(Location::TYPES))],
             'parent_id' => ['nullable', 'string', 'exists:locations,id'],
@@ -50,7 +50,7 @@ class LocationController
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'type' => ['required', 'string', 'in:'.implode(',', array_keys(Location::TYPES))],
-            'parent_id' => ['nullable', 'string', 'exists:locations,id'],
+            'parent_id' => ['nullable', 'string', 'exists:locations,id', 'not_in:'.$location->id],
             'city' => ['nullable', 'string', 'max:120'],
         ]);
 

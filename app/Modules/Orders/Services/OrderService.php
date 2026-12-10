@@ -50,13 +50,22 @@ class OrderService
     {
         return Price::query()
             ->join('items', 'items.id', '=', 'prices.item_id')
+            ->leftJoin('families', 'families.id', '=', 'items.family_id')
             ->where('prices.location_id', $location)
             ->where('prices.channel', 'app')
             ->where('items.active', true)
-            ->select('items.id as item_id', 'items.name', 'items.unit', 'prices.price')
+            ->select('items.id as item_id', 'items.name', 'items.unit', 'items.sold_by', 'prices.price', 'families.name as brand')
+            ->orderBy('families.name')
             ->orderBy('items.name')
-            ->get()->map(fn ($r) => ['item_id' => (int) $r->item_id, 'name' => $r->name, 'unit' => $r->unit, 'price' => (float) $r->price])
-            ->all();
+            ->get()->map(fn ($r) => [
+                'item_id' => (int) $r->item_id,
+                'name' => $r->name,
+                'unit' => $r->unit,
+                'sold_by' => in_array($r->sold_by, ['piece', 'weight'], true) ? $r->sold_by : (($r->unit === 'قطعة') ? 'piece' : 'weight'),
+                'price' => (float) $r->price,
+                'brand' => $r->brand ?? 'أخرى',
+                'available' => 9999,
+            ])->all();
     }
 
     /** @param list<array{item_id:int,qty:float}> $lines @return array{no:int,token:string,est_total:float} */

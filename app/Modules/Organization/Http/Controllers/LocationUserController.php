@@ -58,6 +58,8 @@ class LocationUserController
      */
     public function update(Request $request, Location $location, LocationUser $assignment): RedirectResponse
     {
+        abort_unless($assignment->location_id === $location->id, 404);
+
         $validated = $request->validate([
             'role' => ['required', 'string', 'in:' . implode(',', array_keys(LocationUser::ROLES))],
             'is_primary' => ['nullable', 'boolean'],
@@ -80,6 +82,8 @@ class LocationUserController
      */
     public function destroy(Location $location, LocationUser $assignment): RedirectResponse
     {
+        abort_unless($assignment->location_id === $location->id, 404);
+
         $this->service->remove($location, $assignment->user);
 
         return redirect()->route('locations.users.index', $location)

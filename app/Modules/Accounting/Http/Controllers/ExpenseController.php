@@ -68,4 +68,28 @@ class ExpenseController
 
         return back()->with('status', 'تم تحديث المصروف');
     }
+
+    public function storeCategory(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
+        ExpenseCategory::firstOrCreate(['name' => trim($data['name'])], ['active' => true]);
+        return back()->with('status', 'تمت إضافة بند المصروف');
+    }
+
+    public function updateCategory(Request $request, ExpenseCategory $category): RedirectResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
+        $category->update(['name' => trim($data['name'])]);
+        return back()->with('status', 'تم تعديل بند المصروف');
+    }
+
+    public function destroyCategory(ExpenseCategory $category): RedirectResponse
+    {
+        if ($category->expenses()->exists()) {
+            $category->update(['active' => false]);
+            return back()->with('status', 'تم إيقاف بند المصروف لأنه مستخدم في مصروفات سابقة');
+        }
+        $category->delete();
+        return back()->with('status', 'تم حذف بند المصروف');
+    }
 }

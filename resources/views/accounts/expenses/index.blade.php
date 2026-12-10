@@ -8,6 +8,11 @@
         <button type="button" class="ds-btn ds-btn-secondary" onclick="document.getElementById('expense-filter-modal').showModal()">
             <x-icon name="filter" size="16" /> فلتر
         </button>
+        @can('acc.approve')
+            <button type="button" class="ds-btn ds-btn-secondary" onclick="document.getElementById('expense-category-modal').showModal()">
+                <x-icon name="plus" size="16" /> بند مصروف
+            </button>
+        @endcan
         @can('acc.post')
             <button type="button" class="ds-btn ds-btn-primary" onclick="document.getElementById('expense-create-modal').showModal()">
                 <x-icon name="plus" size="16" /> إضافة مصروف
@@ -182,7 +187,78 @@
 </dialog>
 @endcan
 
+@can('acc.approve')
+<dialog id="expense-category-modal" class="fixed inset-0 m-auto rounded-2xl p-0 w-full max-w-2xl bg-transparent backdrop:bg-black/40" style="border:none; max-height:calc(100vh - 2rem); overflow:visible;">
+    <div class="ds-card p-0 overflow-hidden bg-white" style="max-height:calc(100vh - 2rem); overflow:auto;">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="font-bold text-primary-800">بنود المصروفات</h3>
+            <button type="button" class="ds-btn ds-btn-sm ds-btn-ghost" onclick="this.closest('dialog').close()"><x-icon name="x" size="16" /></button>
+        </div>
+        <div class="p-5 space-y-4">
+            <form method="POST" action="{{ route('expenses.categories.store') }}" class="flex flex-col sm:flex-row gap-2">
+                @csrf
+                <div class="flex-1">
+                    <label class="ds-label">بند جديد</label>
+                    <input name="name" class="ds-input" required maxlength="120" placeholder="مثال: إيجار / كهرباء">
+                </div>
+                <div class="flex items-end">
+                    <button class="ds-btn ds-btn-primary">إضافة</button>
+                </div>
+            </form>
+
+            <div class="ds-table-wrap">
+                <table class="ds-table">
+                    <thead>
+                        <tr>
+                            <th>البند</th>
+                            <th>الحالة</th>
+                            <th>إجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($categories as $category)
+                            <tr>
+                                <td>
+                                    <form method="POST" action="{{ route('expenses.categories.update', $category) }}" class="flex items-center gap-2">
+                                        @csrf
+                                        @method('PUT')
+                                        <input name="name" value="{{ $category->name }}" class="ds-input" required maxlength="120">
+                                        <button class="ds-btn ds-btn-sm ds-btn-secondary">حفظ</button>
+                                    </form>
+                                </td>
+                                <td>
+                                    <span class="ds-badge {{ $category->active ? 'ds-badge-success' : 'ds-badge-neutral' }}">{{ $category->active ? 'مفعّل' : 'موقوف' }}</span>
+                                </td>
+                                <td>
+                                    <form method="POST" action="{{ route('expenses.categories.destroy', $category) }}" onsubmit="return confirm('تأكيد حذف/إيقاف بند المصروف؟')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="ds-btn ds-btn-sm ds-btn-danger">{{ $category->expenses()->exists() ? 'إيقاف' : 'حذف' }}</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="3" class="ds-empty">لا توجد بنود مصروفات</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-xs text-slate-500">البند المستخدم في مصروفات سابقة يتم إيقافه بدل الحذف للحفاظ على السجلات.</p>
+        </div>
+        <div class="px-5 py-4 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button type="button" class="ds-btn ds-btn-secondary" onclick="this.closest('dialog').close()">إغلاق</button>
+        </div>
+    </div>
+</dialog>
+@endcan
+
 @if($errors->any())
-<script>document.getElementById('expense-create-modal')?.showModal();</script>
+<script>
+  (function(){
+    var msg = @json($errors->first());
+    var m = (msg && (msg.indexOf('بند') !== -1 || msg.indexOf('name') !== -1)) ? 'expense-category-modal' : 'expense-create-modal';
+    document.getElementById(m)?.showModal();
+  })();
+</script>
 @endif
 @endsection

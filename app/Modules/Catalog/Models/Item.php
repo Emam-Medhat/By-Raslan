@@ -17,7 +17,7 @@ class Item extends Model
     ];
 
     protected $fillable = [
-        'family_id', 'name', 'kind', 'unit', 'scale_plu', 'shelf_life_days', 'also_families', 'tags', 'active',
+        'family_id', 'name', 'kind', 'unit', 'sold_by', 'scale_plu', 'shelf_days', 'shelf_life_days', 'also_families', 'tags', 'active',
     ];
 
     protected function casts(): array
@@ -26,6 +26,7 @@ class Item extends Model
             'also_families' => 'array',
             'tags' => 'array',
             'active' => 'boolean',
+            'shelf_days' => 'integer',
             'shelf_life_days' => 'integer',
         ];
     }

@@ -31,8 +31,8 @@ class DashboardController
         $locationIds = $locations->pluck('id')->all();
         $selectedLocation = $this->resolveLocation($request, $user, $locationIds);
 
-        // Date ranges
-        $today = Carbon::today();
+        // Date ranges (business day = Africa/Cairo, matching Next dashboard)
+        $today = Carbon::now('Africa/Cairo')->startOfDay();
         $yesterday = $today->copy()->subDay();
         $weekStart = $today->copy()->startOfWeek();
         $monthStart = $today->copy()->startOfMonth();
@@ -70,11 +70,13 @@ class DashboardController
         $onlineTotal = (float) $onlineQuery->sum('total');
 
         // Today's metrics
-        $todaySalesQuery = Sale::query()->whereDate('at', $today);
-        $yesterdaySalesQuery = Sale::query()->whereDate('at', $yesterday);
-        $weekSalesQuery = Sale::query()->whereBetween('at', [$weekStart, $today]);
-        $monthSalesQuery = Sale::query()->whereBetween('at', [$monthStart, $today]);
-        $yearSalesQuery = Sale::query()->whereBetween('at', [$yearStart, $today]);
+        $todayEnd = $today->copy()->endOfDay();
+        $yesterdayEnd = $yesterday->copy()->endOfDay();
+        $todaySalesQuery = Sale::query()->whereBetween('at', [$today, $todayEnd]);
+        $yesterdaySalesQuery = Sale::query()->whereBetween('at', [$yesterday, $yesterdayEnd]);
+        $weekSalesQuery = Sale::query()->whereBetween('at', [$weekStart, $todayEnd]);
+        $monthSalesQuery = Sale::query()->whereBetween('at', [$monthStart, $todayEnd]);
+        $yearSalesQuery = Sale::query()->whereBetween('at', [$yearStart, $todayEnd]);
 
         if ($selectedLocation) {
             $todaySalesQuery->where('location_id', $selectedLocation);
@@ -91,8 +93,8 @@ class DashboardController
         $monthSales = (float) $monthSalesQuery->sum('total');
         $yearSales = (float) $yearSalesQuery->sum('total');
 
-        $todayExpensesQuery = Expense::query()->where('status', 'ok')->whereDate('day', $today);
-        $yesterdayExpensesQuery = Expense::query()->where('status', 'ok')->whereDate('day', $yesterday);
+        $todayExpensesQuery = Expense::query()->where('status', 'ok')->whereDate('day', $today->toDateString());
+        $yesterdayExpensesQuery = Expense::query()->where('status', 'ok')->whereDate('day', $yesterday->toDateString());
         if ($selectedLocation) {
             $todayExpensesQuery->where('location_id', $selectedLocation);
             $yesterdayExpensesQuery->where('location_id', $selectedLocation);
@@ -100,7 +102,7 @@ class DashboardController
         $todayExpenses = (float) $todayExpensesQuery->sum('amount');
         $yesterdayExpenses = (float) $yesterdayExpensesQuery->sum('amount');
 
-        $packedToday = (int) Box::query()->where('status', 'packed')->whereDate('packed_at', $today)
+        $packedToday = (int) Box::query()->where('status', 'packed')->whereBetween('packed_at', [$today, $todayEnd])
             ->when($selectedLocation, fn($q) => $q->where('location_id', $selectedLocation))->count();
 
         $transfersInTransit = (int) Transfer::query()->where('status', 'transit')

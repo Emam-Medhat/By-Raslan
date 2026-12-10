@@ -14,4 +14,9 @@ class ExpenseCategory extends Model
     {
         return ['active' => 'boolean'];
     }
+
+    public function expenses()
+    {
+        return $this->hasMany(Expense::class, 'category_id');
+    }
 }

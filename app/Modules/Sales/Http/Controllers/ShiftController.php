@@ -138,12 +138,13 @@ class ShiftController
     {
         $validated = $request->validate([
             'notes' => ['nullable', 'string', 'max:500'],
+            'counted_cash' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         try {
             $this->shifts->closeShift(
                 $shift->id,
-                null,
+                isset($validated['counted_cash']) ? (float) $validated['counted_cash'] : null,
                 auth()->id(),
                 $validated['notes'] ?? null
             );
