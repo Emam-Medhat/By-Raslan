@@ -17,6 +17,7 @@ use App\Modules\Sales\Models\ShiftCollection;
 use App\Modules\Sales\Services\PosService;
 use App\Modules\Settings\Services\SettingsService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -54,16 +55,18 @@ class OrderService
             ->where('prices.location_id', $location)
             ->where('prices.channel', 'app')
             ->where('items.active', true)
-            ->select('items.id as item_id', 'items.name', 'items.unit', 'items.sold_by', 'prices.price', 'families.name as brand')
+            ->select('items.id as item_id', 'items.name', 'items.unit', 'items.sold_by', 'items.arm', 'prices.price', 'families.name as family', 'families.name as brand')
             ->orderBy('families.name')
             ->orderBy('items.name')
             ->get()->map(fn ($r) => [
                 'item_id' => (int) $r->item_id,
                 'name' => $r->name,
                 'unit' => $r->unit,
+                'arm' => $r->arm,
+                'family' => $r->family,
+                'brand' => $r->brand ?? 'أخرى',
                 'sold_by' => in_array($r->sold_by, ['piece', 'weight'], true) ? $r->sold_by : (($r->unit === 'قطعة') ? 'piece' : 'weight'),
                 'price' => (float) $r->price,
-                'brand' => $r->brand ?? 'أخرى',
                 'available' => 9999,
             ])->all();
     }
@@ -71,11 +74,18 @@ class OrderService
     /** @param list<array{item_id:int,qty:float}> $lines @return array{no:int,token:string,est_total:float} */
     public function placeOrder(array $data): array
     {
+        // Rate limiting: max 5 orders per hour per phone (matches Next.js reference)
+        $phone = $this->normalizePhone($data['phone'] ?? '');
+        $throttleKey = 'order_place:' . $phone;
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            throw new \RuntimeException('طلبات كثيرة. حاول بعد ' . ceil($seconds / 60) . ' دقيقة');
+        }
+
         if (! $this->settings->bool('online.open', true)) {
             throw new \RuntimeException('الطلبات أونلاين مقفولة دلوقتي');
         }
 
-        $phone = $this->normalizePhone($data['phone'] ?? '');
         $this->assertCustomerInput($data, $phone);
 
         $lines = $data['lines'] ?? [];
@@ -89,7 +99,7 @@ class OrderService
             ->whereIn('status', ['new', 'accepted', 'preparing'])->count();
         if ($active >= 3) throw new \RuntimeException('عندك طلبات لسه بتتحضر — كلمنا');
 
-        return DB::transaction(function () use ($data, $phone, $lines, $resolved) {
+        return DB::transaction(function () use ($data, $phone, $lines, $resolved, $throttleKey) {
             $location = $resolved['location_id'];
             $customer = Customer::updateOrCreate(
                 ['phone' => $phone],
@@ -120,7 +130,11 @@ class OrderService
             if ($est < $min) throw new \RuntimeException('أقل طلب ' . $min . ' ج');
 
             $order->update(['est_total' => round($est, 2)]);
-            return ['no' => $order->no, 'token' => $order->token, 'est_total' => round($est + $fee, 2)];
+            $result = ['no' => $order->no, 'token' => $order->token, 'est_total' => round($est + $fee, 2)];
+
+            RateLimiter::hit($throttleKey, 300);
+
+            return $result;
         });
     }
 
@@ -297,7 +311,16 @@ class OrderService
         $order = OnlineOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
         if ($status === 'cancelled') {
             if (in_array($order->status, ['delivered', 'cancelled'], true)) throw new \RuntimeException('الطلب اتقفل');
+            // Get active box SNs before marking removed
+            $activeBoxSns = OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->pluck('box_sn')->unique()->all();
             OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->update(['removed' => true, 'active_box' => null]);
+            // Release box status back to packed when no active boxes remain for this order
+            foreach ($activeBoxSns as $boxSn) {
+                $still = OnlineOrderBox::where('box_sn', $boxSn)->where('removed', false)->exists();
+                if (! $still) {
+                    Box::where('sn', $boxSn)->update(['status' => 'packed']);
+                }
+            }
             $order->update(['status' => 'cancelled', 'cancel_reason' => $reason, 'handled_by' => $userId]);
             return;
         }

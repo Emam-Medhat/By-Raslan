@@ -102,7 +102,7 @@ class User extends Authenticatable
         return $this->effectivePermissions()->contains($permission);
     }
 
-    /** Amount limit for a permission (null = unlimited for owner). */
+    /** Amount limit for a permission (null = unlimited). */
     public function permissionLimit(string $permission): ?float
     {
         if ($this->isOwner()) {
@@ -114,7 +114,12 @@ class User extends Authenticatable
             ->where(fn ($q) => $q->whereNull('until')->orWhere('until', '>=', now()->toDateString()))
             ->first();
 
-        return $grant ? (float) $grant->pivot->max_amount : null;
+        if (! $grant) {
+            return null;
+        }
+
+        $max = $grant->pivot->max_amount;
+        return ($max === null || $max === '') ? null : (float) $max;
     }
 
     public function scopeActive($query)

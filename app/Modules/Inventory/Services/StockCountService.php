@@ -70,6 +70,10 @@ class StockCountService
      */
     public function approve(StockCount $count, string $userId): void
     {
+        if ($count->status === 'approved') {
+            return;
+        }
+
         DB::transaction(function () use ($count, $userId) {
             foreach ($count->items as $item) {
                 if ($item->difference != 0) {

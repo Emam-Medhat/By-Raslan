@@ -62,6 +62,10 @@ class StockCountController
 
     public function addItem(Request $request, StockCount $stockCount): RedirectResponse
     {
+        if ($stockCount->status === 'approved') {
+            return back()->withErrors(['count' => 'لا يمكن تعديل جرد معتمد']);
+        }
+
         $validated = $request->validate([
             'item_id' => ['required', 'exists:items,id'],
             'actual_quantity' => ['required', 'numeric', 'min:0'],
@@ -74,6 +78,11 @@ class StockCountController
 
     public function updateItem(Request $request, StockCountItem $item): RedirectResponse
     {
+        $count = $item->stockCount;
+        if ($count->status === 'approved') {
+            return back()->withErrors(['count' => 'لا يمكن تعديل جرد معتمد']);
+        }
+
         $validated = $request->validate([
             'actual_quantity' => ['required', 'numeric', 'min:0'],
         ]);

@@ -83,6 +83,17 @@ class ProductionController
         return back()->with('status', 'تم إنهاء الغرفة');
     }
 
+    public function cancel(ProdOrder $order): RedirectResponse
+    {
+        try {
+            $this->production->cancelOrder($order->id, auth()->id());
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['order' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'تم إلغاء أمر الإنتاج');
+    }
+
     public function setRoute(Request $request, Item $item): RedirectResponse
     {
         $data = $request->validate([

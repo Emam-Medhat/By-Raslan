@@ -29,5 +29,6 @@ Route::middleware(['auth', 'active', 'nav.access'])->group(function () {
         Route::get('/production/{order}', [ProductionController::class, 'show'])->name('production.show');
         Route::post('/production/{order}/steps/{step}/start', [ProductionController::class, 'start'])->name('production.start');
         Route::post('/production/{order}/steps/{step}/finish', [ProductionController::class, 'finish'])->name('production.finish');
+        Route::post('/production/{order}/cancel', [ProductionController::class, 'cancel'])->name('production.cancel');
     });
 });

@@ -7,6 +7,7 @@ use App\Modules\Catalog\Models\Item;
 use App\Modules\Catalog\Services\ItemService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ItemController
@@ -18,6 +19,7 @@ class ItemController
     public function index(Request $request): View
     {
         $q = trim((string) $request->query('q', ''));
+        $arm = trim((string) $request->query('arm', ''));
 
         $items = Item::query()
             ->with(['family', 'barcodes'])
@@ -28,12 +30,13 @@ class ItemController
                         ->orWhereHas('barcodes', fn ($b) => $b->where('code', 'like', "%{$q}%"));
                 });
             })
+            ->when($arm !== '', fn ($query) => $query->where('arm', $arm))
             ->orderBy('name')
             ->get();
 
         $families = Family::withCount('items')->orderBy('name')->get();
 
-        return view('items.index', compact('items', 'families', 'q'));
+        return view('items.index', compact('items', 'families', 'q', 'arm'));
     }
 
     public function edit(Item $item): View
@@ -67,6 +70,7 @@ class ItemController
         return [
             'name' => ['required', 'string', 'max:150'],
             'family_id' => ['nullable', 'exists:families,id'],
+            'arm' => ['nullable', 'string', 'in:rostos,market,oricci'],
             'kind' => ['required', 'string', 'in:'.implode(',', array_keys(Item::KINDS))],
             'unit' => ['required', 'string', 'max:20'],
             'sold_by' => ['nullable', 'string', 'in:weight,piece'],
@@ -87,6 +91,7 @@ class ItemController
             'family_id.exists' => 'العائلة المختارة غير موجودة.',
             'kind.required' => 'اختر نوع الصنف.',
             'kind.in' => 'نوع الصنف غير صحيح.',
+            'arm.in' => 'الذراع المختارة غير صحيحة.',
             'unit.required' => 'اكتب وحدة البيع (مثال: كرتونة).',
             'unit.max' => 'الوحدة أطول من المسموح (20 حرف).',
             'sold_by.in' => 'طريقة البيع غير صحيحة.',
@@ -105,6 +110,7 @@ class ItemController
             'name' => 'اسم الصنف',
             'family_id' => 'العائلة',
             'kind' => 'النوع',
+            'arm' => 'الذراع',
             'unit' => 'الوحدة',
             'sold_by' => 'يباع بـ',
             'scale_plu' => 'PLU الميزان',
@@ -120,14 +126,72 @@ class ItemController
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'parent_id' => ['nullable', 'exists:families,id'],
+            'arm' => ['nullable', 'string', 'in:rostos,market,oricci'],
             'tag' => ['nullable', 'string', 'max:60'],
         ]);
         Family::firstOrCreate(['name' => $data['name']], [
             'parent_id' => ! empty($data['parent_id']) ? $data['parent_id'] : null,
+            'arm' => ! empty($data['arm']) ? $data['arm'] : null,
             'tag' => ! empty($data['tag']) ? ltrim(trim((string) $data['tag']), '#') : null,
         ]);
 
         return back()->with('status', 'تمت إضافة العائلة');
+    }
+
+    public function editFamily(Family $family): View
+    {
+        $families = Family::whereKeyNot($family->id)->orderBy('name')->get();
+        $blocked = array_merge([$family->id], $this->familyDescendantIds((int) $family->id));
+
+        return view('families.edit', compact('family', 'families', 'blocked'));
+    }
+
+    public function updateFamily(Request $request, Family $family): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'parent_id' => ['nullable', 'exists:families,id'],
+            'arm' => ['nullable', 'string', 'in:rostos,market,oricci'],
+            'tag' => ['nullable', 'string', 'max:60'],
+        ]);
+
+        $parentId = ! empty($data['parent_id']) ? $data['parent_id'] : null;
+
+        if ($parentId === $family->id) {
+            throw ValidationException::withMessages([
+                'parent_id' => 'لا يمكن للعائلة أن تكون أباً لنفسها.',
+            ]);
+        }
+
+        $descendants = $this->familyDescendantIds((int) $family->id);
+        if ($parentId && in_array($parentId, $descendants, true)) {
+            throw ValidationException::withMessages([
+                'parent_id' => 'اختيار الأب سيؤدي إلى علاقة دائرية بين العائلات.',
+            ]);
+        }
+
+        $family->update([
+            'name' => $data['name'],
+            'parent_id' => $parentId,
+            'arm' => $data['arm'] ?? null,
+            'tag' => ! empty($data['tag']) ? ltrim(trim((string) $data['tag']), '#') : null,
+        ]);
+
+        return back()->with('status', 'تم تحديث العائلة');
+    }
+
+    /** @return list<int> */
+    private function familyDescendantIds(int $familyId): array
+    {
+        $ids = [];
+        $level = Family::where('parent_id', $familyId)->pluck('id')->all();
+
+        while (! empty($level)) {
+            $ids = array_merge($ids, $level);
+            $level = Family::whereIn('parent_id', $level)->pluck('id')->all();
+        }
+
+        return array_unique($ids);
     }
 
     private function payload(Request $request): array
@@ -143,6 +207,7 @@ class ItemController
         return [
             'name' => $request->input('name'),
             'family_id' => $request->input('family_id') ?: null,
+            'arm' => $request->input('arm') ?: null,
             'kind' => $request->input('kind'),
             'unit' => $unit,
             'sold_by' => $soldBy,

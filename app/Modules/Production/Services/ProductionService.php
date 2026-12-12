@@ -56,8 +56,26 @@ class ProductionService
         if ($prodStep->status !== 'waiting') throw new \RuntimeException('الخطوة دي بدأت قبل كده');
         if (ProdStep::where('order_id', $orderId)->where('step', '<', $step)->where('status', '!=', 'done')->exists()) throw new \RuntimeException('الغرفة اللي قبلها لسه ماخلصتش');
         if ($inWeight <= 0) throw new \RuntimeException('اكتب الوزن اللي داخل');
-        $prodStep->update(['status' => 'running', 'in_weight' => $inWeight, 'started_at' => now(), 'started_by' => $by]);
-        ProdOrder::where('id', $orderId)->where('status', 'planned')->update(['status' => 'running']);
+
+        $order = ProdOrder::lockForUpdate()->find($orderId);
+        $balance = (float) StockMove::where('item_id', $order->item_id)->where('location_id', $prodStep->section_id)->sum('qty');
+        if ($balance < $inWeight) throw new \RuntimeException('الكمية المتاحة في القسم غير كافية للبدء');
+
+        DB::transaction(function () use ($prodStep, $order, $inWeight, $by, $orderId) {
+            $prodStep->update(['status' => 'running', 'in_weight' => $inWeight, 'started_at' => now(), 'started_by' => $by]);
+
+            StockMove::create([
+                'item_id' => $order->item_id,
+                'location_id' => $prodStep->section_id,
+                'qty' => -$inWeight,
+                'kind' => 'production',
+                'reason' => "استهلاك مدخلات خطوة رقم {$prodStep->step} لأمر #{$order->no}",
+                'ref' => 'P'.$order->id.'-S'.$prodStep->step,
+                'by' => $by,
+            ]);
+
+            ProdOrder::where('id', $orderId)->where('status', 'planned')->update(['status' => 'running']);
+        });
     }
 
     public function finishStep(int $orderId, int $step, float $out, float $waste, ?string $by): string
@@ -66,7 +84,23 @@ class ProductionService
         if (! $prodStep || $prodStep->status !== 'running') throw new \RuntimeException('الخطوة دي مش شغالة');
         if ($out <= 0) throw new \RuntimeException('اكتب الوزن الطالع');
         if ($out + $waste > (float) $prodStep->in_weight * 1.05) throw new \RuntimeException('الطالع والهالك أكتر من اللي دخل');
-        $prodStep->update(['status' => 'done', 'out_weight' => $out, 'waste' => $waste, 'ended_at' => now(), 'ended_by' => $by]);
+
+        $order = ProdOrder::lockForUpdate()->find($orderId);
+
+        DB::transaction(function () use ($prodStep, $order, $out, $waste, $by) {
+            $prodStep->update(['status' => 'done', 'out_weight' => $out, 'waste' => $waste, 'ended_at' => now(), 'ended_by' => $by]);
+
+            StockMove::create([
+                'item_id' => $order->item_id,
+                'location_id' => $prodStep->section_id,
+                'qty' => $out,
+                'kind' => 'production',
+                'reason' => "مخرج خطوة رقم {$prodStep->step} لأمر #{$order->no}",
+                'ref' => 'P'.$order->id.'-S'.$prodStep->step,
+                'by' => $by,
+            ]);
+        });
+
         $next = ProdStep::where('order_id', $orderId)->where('step', '>', $step)->orderBy('step')->first();
         if (! $next) { ProdOrder::where('id', $orderId)->update(['status' => 'done']); return 'الأمر خلص'; }
         return (string) $next->section?->name;
@@ -143,6 +177,11 @@ class ProductionService
 
     public function packFinish(int $orderId, ?string $by): string
     {
+        $order = ProdOrder::lockForUpdate()->find($orderId);
+        if (! $order) throw new \RuntimeException('أمر الإنتاج غير موجود');
+        if ($order->status === 'done') throw new \RuntimeException('الأمر ده مكتمل بالفعل');
+        if ($order->status === 'cancelled') throw new \RuntimeException('الأمر ده ملغي');
+
         $step = ProdStep::where('order_id', $orderId)->where('status', 'running')->orderByDesc('step')->lockForUpdate()->first();
         if (! $step) throw new \RuntimeException('التغليف للأمر ده مش شغال');
         $boxes = Box::where('prod_order_id', $orderId)->get();
@@ -155,5 +194,16 @@ class ProductionService
         ]);
         ProdOrder::where('id', $orderId)->update(['status' => 'done']);
         return $boxes->count().' علبة · '.round($out, 2).' كجم';
+    }
+
+    public function cancelOrder(int $orderId, ?string $by): void
+    {
+        $order = ProdOrder::lockForUpdate()->find($orderId);
+        if (! $order) throw new \RuntimeException('أمر الإنتاج غير موجود');
+        if (! in_array($order->status, ['planned', 'running'], true)) throw new \RuntimeException('لا يمكن إلغاء أمر مكتمل أو ملغي بالفعل');
+
+        DB::transaction(function () use ($order, $by, $orderId) {
+            ProdOrder::where('id', $orderId)->update(['status' => 'cancelled']);
+        });
     }
 }

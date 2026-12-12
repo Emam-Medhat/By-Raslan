@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Catalog\Models\Item;
 use App\Modules\Identity\Database\Seeders\IdentitySeeder;
 use App\Modules\Inventory\Models\Box;
+use App\Modules\Inventory\Models\StockMove;
 use App\Modules\Organization\Database\Seeders\OrganizationSeeder;
 use App\Modules\Production\Models\ProdOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -52,6 +53,12 @@ class ProductionTest extends TestCase
         $this->actingAs($owner)->post("/production/items/{$item->id}/route", ['sections' => ['f-poultry', 'f-wrap']]);
         $this->actingAs($owner)->post('/production', ['item_id' => $item->id, 'qty' => 100]);
         $order = ProdOrder::firstOrFail();
+
+        // Seed input stock at the first section so step 1 can start
+        StockMove::create([
+            'item_id' => $item->id, 'location_id' => 'f-poultry', 'qty' => 100,
+            'kind' => 'receive', 'ref' => 'SEED', 'by' => $owner->id,
+        ]);
 
         $this->actingAs($owner)->post("/production/{$order->id}/steps/1/start", ['in_weight' => 100])->assertSessionHasNoErrors();
         $this->actingAs($owner)->post("/production/{$order->id}/steps/1/finish", ['out_weight' => 90, 'waste' => 10])->assertSessionHasNoErrors();

@@ -17,7 +17,7 @@ class Item extends Model
     ];
 
     protected $fillable = [
-        'family_id', 'name', 'kind', 'unit', 'sold_by', 'scale_plu', 'shelf_days', 'shelf_life_days', 'also_families', 'tags', 'active',
+        'family_id', 'arm', 'name', 'kind', 'unit', 'sold_by', 'scale_plu', 'shelf_days', 'shelf_life_days', 'also_families', 'tags', 'active',
     ];
 
     protected function casts(): array

@@ -35,18 +35,40 @@ class SpecController
     {
         $data = $request->validate([
             'checks' => ['nullable', 'array'],
-            'checks.*' => ['string'],
+            'checks.*' => ['nullable', 'string'],
             'certs' => ['nullable', 'array'],
-            'certs.*' => ['string'],
+            'certs.*' => ['nullable', 'string'],
+            'checks_text' => ['nullable', 'string'],
+            'certs_text' => ['nullable', 'string'],
             'temp_max' => ['nullable', 'numeric'],
-            'min_shelf_days' => ['nullable', 'integer'],
+            'min_shelf_days' => ['nullable', 'integer', 'min:0'],
         ]);
 
+        $normalize = function ($arr, $text) {
+            $lines = is_array($arr) ? $arr : [];
+            if (is_string($text) && trim($text) !== '') {
+                $lines = array_merge($lines, preg_split('/\R/u', $text) ?: []);
+            }
+            $out = [];
+            foreach ($lines as $line) {
+                foreach (preg_split('/\R/u', (string) $line) ?: [] as $part) {
+                    $part = trim($part);
+                    if ($part !== '') {
+                        $out[] = $part;
+                    }
+                }
+            }
+            return array_values(array_unique($out));
+        };
+
+        $checks = $normalize($data['checks'] ?? [], $data['checks_text'] ?? null);
+        $certs = $normalize($data['certs'] ?? [], $data['certs_text'] ?? null);
+
         $snapshot = array_filter([
-            'checks' => array_map(fn ($t) => ['t' => $t], $data['checks'] ?? []),
-            'certs' => array_map(fn ($n) => ['n' => $n], $data['certs'] ?? []),
-            'temp_max' => $data['temp_max'] ?? null,
-            'min_shelf_days' => $data['min_shelf_days'] ?? null,
+            'checks' => array_map(fn ($t) => ['t' => $t], $checks),
+            'certs' => array_map(fn ($n) => ['n' => $n], $certs),
+            'temp_max' => isset($data['temp_max']) && $data['temp_max'] !== '' ? (float) $data['temp_max'] : null,
+            'min_shelf_days' => isset($data['min_shelf_days']) && $data['min_shelf_days'] !== '' ? (int) $data['min_shelf_days'] : null,
         ], fn ($v) => $v !== null && $v !== []);
 
         $this->specs->saveVersion($item->id, $snapshot, $request->user()->id);

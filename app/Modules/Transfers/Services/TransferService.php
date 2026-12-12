@@ -39,6 +39,12 @@ class TransferService
                 throw new \RuntimeException('فيه علبة مش في الموقع ده أو مش متاحة');
             }
 
+            foreach ($boxes as $box) {
+                if ($box->expires_at && $box->expires_at->isPast()) {
+                    throw new \RuntimeException('فيه علبة صلاحيتها خلصت (#'.$box->sn.')');
+                }
+            }
+
             $transfer = Transfer::create([
                 'no' => (int) Transfer::max('no') + 1,
                 'from_loc' => $from,

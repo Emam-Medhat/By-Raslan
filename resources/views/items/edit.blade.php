@@ -31,6 +31,15 @@
                 </select>
             </div>
             <div>
+                <label class="block text-sm font-semibold mb-1">الذراع</label>
+                <select name="arm" class="w-full ds-input">
+                    <option value="" @selected(old('arm', $item->arm ?? null) === null)>—كل الذراع—</option>
+                    <option value="rostos" @selected(old('arm', $item->arm ?? null) === 'rostos')>روستوز</option>
+                    <option value="market" @selected(old('arm', $item->arm ?? null) === 'market')>رسلان ماركت</option>
+                    <option value="oricci" @selected(old('arm', $item->arm ?? null) === 'oricci')>تودزي</option>
+                </select>
+            </div>
+            <div>
                 <label class="block text-sm font-semibold mb-1">الوحدة</label>
                 <input name="unit" value="{{ old('unit', $item->unit) }}" class="w-full ds-input">
             </div>

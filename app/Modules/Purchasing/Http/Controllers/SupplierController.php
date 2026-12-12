@@ -53,6 +53,25 @@ class SupplierController
         return back()->with('status', 'تمت إضافة المورد');
     }
 
+    public function update(Request $request, Supplier $supplier): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'terms' => ['nullable', 'string', 'max:120'],
+            'active' => ['nullable', 'boolean'],
+        ]);
+
+        $supplier->update([
+            'name' => $data['name'],
+            'phone' => $data['phone'] ?? null,
+            'terms' => $data['terms'] ?? null,
+            'active' => $request->boolean('active', $supplier->active),
+        ]);
+
+        return back()->with('status', 'تم تحديث المورد');
+    }
+
     public function toggle(Supplier $supplier): RedirectResponse
     {
         $supplier->update(['active' => ! $supplier->active]);

@@ -53,7 +53,11 @@
                         <tbody>
                             @forelse($families as $family)
                                 <tr>
-                                    <td class="font-semibold text-primary-800">{{ $family->name }}</td>
+                                    <td class="font-semibold text-primary-800">{{ $family->name }}
+                                        @can('items.edit')
+                                            <a href="{{ route('families.edit', $family) }}" class="ds-link text-xs ml-2">تعديل</a>
+                                        @endcan
+                                    </td>
                                     <td class="text-left"><span class="ds-badge ds-badge-neutral">{{ $family->items_count ?? $family->items()->count() }}</span></td>
                                 </tr>
                             @empty
@@ -113,6 +117,16 @@
                         @error('kind') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
+                        <label class="ds-label">الذراع</label>
+                        <select name="arm" class="ds-input @error('arm') !border-red-400 @enderror">
+                            <option value="">—كل الذراع—</option>
+                            <option value="rostos" @selected(old('_form') === 'item_create' && old('arm')==='rostos')>روستوز</option>
+                            <option value="market" @selected(old('_form') === 'item_create' && old('arm')==='market')>رسلان ماركت</option>
+                            <option value="oricci" @selected(old('_form') === 'item_create' && old('arm')==='oricci')>تودزي</option>
+                        </select>
+                        @error('arm') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
                         <label class="ds-label">الوحدة <span class="text-red-500">*</span></label>
                         <input name="unit" value="{{ old('_form') === 'item_create' ? old('unit', 'كرتونة') : 'كرتونة' }}" class="ds-input @error('unit') !border-red-400 @enderror" required>
                         @error('unit') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
@@ -168,9 +182,20 @@
                 </span>
                 <input name="q" value="{{ $q ?? '' }}" placeholder="بحث باسم الصنف أو الباركود أو PLU الميزان..." class="ds-input pr-10">
             </div>
+            <div class="relative flex-1 sm:w-64">
+                <label class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400 text-xs">
+                    <x-icon name="layers" size="14" />
+                </label>
+                <select name="arm" value="{{ request()->query('arm', '') }}" class="ds-input pr-10 text-sm">
+                    <option value="">كل الذراع</option>
+                    <option value="rostos" @selected(request()->query('arm') === 'rostos')>روستوز</option>
+                    <option value="market" @selected(request()->query('arm') === 'market')>رسلان ماركت</option>
+                    <option value="oricci" @selected(request()->query('arm') === 'oricci')>تودزي</option>
+                </select>
+            </div>
             <div class="flex items-center gap-2">
                 <button class="ds-btn ds-btn-primary px-4 py-2">بحث</button>
-                @if(!empty($q))
+                @if(!empty($q) || request()->query('arm'))
                     <a href="{{ route('items.index') }}" class="ds-btn ds-btn-secondary px-4 py-2">مسح</a>
                 @endif
             </div>
@@ -181,6 +206,7 @@
                 <thead>
                     <tr>
                         <th>الصنف</th>
+                        <th>الذراع</th>
                         <th>العائلة</th>
                         <th>النوع</th>
                         <th>الوحدة</th>
@@ -189,11 +215,13 @@
                 </thead>
                 <tbody>
                     @forelse ($items as $item)
+                        <?php $armLabels = ['rostos' => 'روستوز', 'market' => 'رسلان ماركت', 'oricci' => 'تودزي']; ?>
                         <tr>
                             <td class="font-semibold">
                                 {{ $item->name }}
                                 @can('items.edit')<a href="{{ route('items.edit', $item) }}" class="ds-link text-xs mr-2">تعديل</a>@endcan
                             </td>
+                            <td class="text-sm">{{ $armLabels[$item->arm ?? ''] ?? ($item->arm ?: '—') }}</td>
                             <td>{{ $item->family?->name ?? '—' }}</td>
                             <td>{{ \App\Modules\Catalog\Models\Item::KINDS[$item->kind] ?? $item->kind }}</td>
                             <td>{{ $item->unit }}</td>

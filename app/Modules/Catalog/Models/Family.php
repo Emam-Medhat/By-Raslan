@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Family extends Model
 {
-    protected $fillable = ['name', 'parent_id', 'tag'];
+    protected $fillable = ['name', 'arm', 'parent_id', 'tag'];
 
     public function items(): HasMany
     {

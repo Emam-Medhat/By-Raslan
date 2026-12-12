@@ -146,6 +146,7 @@ class PurchasingService
                 $flags[] = 'استلام بتجاوز: '.($ov?->reason ?? $reason);
             }
 
+            $acceptedLineCount = 0;
             foreach ($lines as $line) {
                 $lineNo = (int) ($line['line'] ?? 0);
                 $poLine = PoLine::with('item')->where('po_id', $poId)->where('line', $lineNo)->first();
@@ -153,6 +154,7 @@ class PurchasingService
                 $weighed = (float) ($line['weighed'] ?? 0);
                 if ($weighed <= 0) { continue; }
                 $rejected = (float) ($line['rejected'] ?? 0);
+                if ($rejected > $weighed) { throw new \RuntimeException('المرفوض أكتر من اللي اتوزن'); }
                 $accepted = $weighed - $rejected;
                 $price = (float) ($line['price'] ?? $poLine->price);
                 $lotCode = null;
@@ -160,6 +162,7 @@ class PurchasingService
                 $specVersion = $spec?->version;
                 $checks = $line['checks'] ?? [];
                 $docs = $line['docs'] ?? [];
+                $acceptedLineCount++;
 
                 if ($accepted > 0) {
                     $lotCode = sprintf('RM-%d-%s-%d-%d', $poLine->item_id, now()->format('ymd'), $receipt->no, $lineNo);
@@ -229,6 +232,10 @@ class PurchasingService
                 if (abs($price - (float) $poLine->price) > 0.0001) {
                     $flags[] = "سعر الصنف {$poLine->item_id} بە {$price} بدل {$poLine->price}";
                 }
+            }
+
+            if ($acceptedLineCount === 0) {
+                throw new \RuntimeException('لازم تدخل وزن مقبول لاستلام الصنف');
             }
 
             $po->refresh()->load('lines');

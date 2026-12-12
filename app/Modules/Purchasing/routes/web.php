@@ -12,6 +12,8 @@ Route::middleware(['auth', 'active', 'nav.access'])->group(function () {
         ->middleware('perm:stock.view')->name('purchasing.suppliers.index');
     Route::post('/purchasing/suppliers', [SupplierController::class, 'store'])
         ->middleware('perm:purchase.edit')->name('purchasing.suppliers.store');
+    Route::put('/purchasing/suppliers/{supplier}', [SupplierController::class, 'update'])
+        ->middleware('perm:purchase.edit')->name('purchasing.suppliers.update');
     Route::post('/purchasing/suppliers/{supplier}/toggle', [SupplierController::class, 'toggle'])
         ->middleware('perm:purchase.edit')->name('purchasing.suppliers.toggle');
     Route::post('/purchasing/suppliers/{supplier}/pay', [SupplierController::class, 'pay'])

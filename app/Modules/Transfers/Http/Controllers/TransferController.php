@@ -67,10 +67,10 @@ class TransferController
 
     public function receive(Request $request, Transfer $transfer): RedirectResponse
     {
-        $data = $request->validate(['boxes' => ['required', 'string']]);
+        $data = $request->validate(['boxes' => ['nullable', 'string']]);
 
         try {
-            $missing = $this->transfers->receive($transfer->id, $this->sns($data['boxes']), auth()->id());
+            $missing = $this->transfers->receive($transfer->id, $this->sns((string) ($data['boxes'] ?? '')), auth()->id());
         } catch (\RuntimeException $e) {
             return back()->withErrors(['boxes' => $e->getMessage()]);
         }

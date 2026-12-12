@@ -15,6 +15,8 @@ Route::middleware(['auth', 'active', 'nav.access'])->group(function () {
         Route::get('/items/{item}/edit', [ItemController::class, 'edit'])->name('items.edit');
         Route::put('/items/{item}', [ItemController::class, 'update'])->name('items.update');
         Route::post('/items/families', [ItemController::class, 'storeFamily'])->name('items.families.store');
+        Route::get('/families/{family}/edit', [ItemController::class, 'editFamily'])->name('families.edit');
+        Route::put('/families/{family}', [ItemController::class, 'updateFamily'])->name('families.update');
     });
 
     // Prices.
