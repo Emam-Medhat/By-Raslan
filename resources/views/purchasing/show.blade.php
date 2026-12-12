@@ -12,43 +12,33 @@
         <div><div class="text-xs text-slate-500">ملاحظة</div><div class="font-semibold">{{ $order->note ?? '—' }}</div></div>
     </div>
 
-    @if (in_array($order->status, ['open', 'partial']))
-        @can('purchase.edit')
-            <form method="POST" action="{{ route('purchasing.receive', $order) }}" class="ds-card p-5 space-y-3">
+    @if (session('override_violations'))
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2">
+            <div class="font-bold text-amber-800">مخالفات تحتاج تجاوز</div>
+            @foreach (session('override_violations', []) as $v)<div class="text-sm text-amber-800">• {{ $v }}</div>@endforeach
+            <form method="POST" action="{{ route('purchasing.requestOverride', $order) }}" class="space-y-2 mt-2">
                 @csrf
-                <div class="flex items-center gap-3">
-                    <input name="invoice_no" placeholder="رقم الفاتورة" class="ds-input">
-                    <span class="text-sm text-slate-500">أدخل الموزون والمرفوض والسعر لكل بند</span>
-                </div>
-                <table class="w-full text-sm">
-                    <thead class="bg-slate-50/80 text-slate-500">
-                        <tr>
-                            <th class="text-right px-2 py-2">الصنف</th>
-                            <th class="text-right px-2 py-2">المطلوب</th>
-                            <th class="text-right px-2 py-2">المستلم</th>
-                            <th class="text-right px-2 py-2">الموزون</th>
-                            <th class="text-right px-2 py-2">المرفوض</th>
-                            <th class="text-right px-2 py-2">السعر</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @foreach ($order->lines as $line)
-                            <tr>
-                                <td class="px-2 py-2">{{ $line->item?->name }}</td>
-                                <td class="px-2 py-2">{{ $line->qty }}</td>
-                                <td class="px-2 py-2">{{ $line->received }}</td>
-                                <td class="px-2 py-1"><input name="lines[{{ $line->line }}][weighed]" type="number" step="0.001" min="0" class="w-24 rounded border border-slate-300 px-2 py-1"></td>
-                                <td class="px-2 py-1"><input name="lines[{{ $line->line }}][rejected]" type="number" step="0.001" min="0" value="0" class="w-24 rounded border border-slate-300 px-2 py-1"></td>
-                                <td class="px-2 py-1"><input name="lines[{{ $line->line }}][price]" type="number" step="0.01" value="{{ $line->price }}" class="w-24 rounded border border-slate-300 px-2 py-1"></td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+                @foreach (session('override_violations', []) as $v)<input type="hidden" name="violations[]" value="{{ $v }}">@endforeach
+                <input type="hidden" name="value" value="{{ session('override_value', 0) }}">
+                <label class="block text-sm">سبب طلب التجاوز<input name="reason" required minlength="5" class="mt-1 w-full ds-input"></label>
                 <div class="flex gap-2">
-                    <button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-5 py-2 font-bold">استلام</button>
+                    <button class="ds-btn bg-amber-600 text-white hover:bg-amber-700 rounded-lg px-4 py-2 font-bold">اطلب تجاوز</button>
+                    <a href="{{ route('purchasing.receive.page', $order) }}" class="ds-btn ds-btn-secondary">فتح صفحة الاستلام</a>
                 </div>
             </form>
-        @endcan>
+        </div>
+    @endif
+
+    @if (in_array($order->status, ['open', 'partial']))
+        @can('purchase.edit')
+            <div class="ds-card p-5 flex items-center justify-between gap-3">
+                <div>
+                    <div class="font-semibold">استلام البضاعة</div>
+                    <div class="text-sm text-slate-500">استخدم صفحة الاستلام لإدخال الأوزان وفحص الجودة وطلب/استخدام التجاوز عند الحاجة.</div>
+                </div>
+                <a href="{{ route('purchasing.receive.page', $order) }}" class="ds-btn ds-btn-accent">فتح صفحة الاستلام</a>
+            </div>
+        @endcan
     @endif
 
     <div class="ds-card p-5">

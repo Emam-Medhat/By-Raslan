@@ -119,7 +119,7 @@ class PurchasingService
                             $violationValue += $accepted * $price;
                         }
                     }
-                    foreach ($checks as $c) { if (! ($c['ok'] ?? true)) { $violations[] = $itemName.' — مش مطابق: '.($c['t'] ?? $c['text'] ?? 'بند'); $violationValue += $accepted * $price; } }
+                    foreach ($checks as $c) { $ok = filter_var($c['ok'] ?? false, FILTER_VALIDATE_BOOL); if (! $ok) { $violations[] = $itemName.' — مش مطابق: '.($c['t'] ?? $c['text'] ?? 'بند'); $violationValue += $accepted * $price; } }
                     foreach ($docs as $d) { if ($d['missing'] ?? false) { $violations[] = $itemName.' — من غير '.($d['n'] ?? $d['name'] ?? 'مستند'); $violationValue += $accepted * $price; } }
                 } elseif (! $spec && $accepted > 0) {
                     $violations[] = $itemName.' — المواصفة مش معتمدة من الجودة';

@@ -39,7 +39,9 @@ class PosController
             if (!empty($ids)) $locQ->whereIn('id', $ids);
         }
         $locations = $locQ->get();
-        $drivers = \App\Models\User::where('active', true)->where('is_driver', true)->orderBy('name')->get(['id','name']);
+        $drivers = \App\Modules\Orders\Models\Driver::where('active', true)
+            ->where('location_id', $openShift?->location_id)
+            ->orderBy('name')->get(['id','name']);
         return view('pos.index', compact('openShift', 'locations', 'drivers'));
     }
 
@@ -143,13 +145,15 @@ class PosController
             'pay_method' => ['nullable', 'in:cash,card,instapay,wallet,mixed'],
             'customer_name' => ['nullable', 'string', 'max:120'],
             'customer_phone' => ['nullable', 'string', 'max:32'],
-            'driver_id' => ['nullable', 'exists:users,id'],
             'delivery' => ['nullable', 'boolean'],
             'idempotency_key' => ['required', 'uuid'],
-            'delivery_fee' => ['nullable', 'numeric', 'min:0'],
             'customer_id' => ['nullable', 'exists:customers,id'],
-            'driver_id' => ['nullable', 'exists:drivers,id'],
+            'driver_id' => ['nullable'],
         ]);
+        $driverId = isset($data['driver_id']) && $data['driver_id'] !== '' ? (int) $data['driver_id'] : null;
+        if ($driverId !== null && !\App\Modules\Orders\Models\Driver::where('id', $driverId)->where('active', true)->exists()) {
+            return response()->json(['ok' => false, 'error' => 'الطيار غير موجود أو غير نشط'], 422);
+        }
 
         try {
             $sale = $this->pos->sale(
@@ -165,7 +169,8 @@ class PosController
                     'pay_method' => $data['pay_method'] ?? null,
                     'customer_name' => $data['customer_name'] ?? null,
                     'customer_phone' => $data['customer_phone'] ?? null,
-                    'driver_id' => $data['driver_id'] ?? null,
+                    'customer_id' => isset($data['customer_id']) && $data['customer_id'] !== '' ? (int) $data['customer_id'] : null,
+                    'driver_id' => $driverId,
                     'delivery' => (bool) ($data['delivery'] ?? false),
                     'order_source' => 'pos',
                 ]

@@ -57,14 +57,15 @@ class OrderController
             'delivery_fee' => ['nullable', 'numeric', 'min:0'],
             'pay_method' => ['nullable', 'in:cash,card,instapay,wallet'],
             'note' => ['nullable', 'string', 'max:500'],
-            'lines' => ['required', 'array', 'min:1', 'max:40'],
+            'lines' => ['required', 'array', 'min:1'],
             'lines.*.item_id' => ['required', 'exists:items,id'],
             'lines.*.qty' => ['required', 'numeric', 'min:0', 'max:50'],
         ]);
 
         $lines = collect($data['lines'])->filter(fn ($l) => (float) $l['qty'] > 0)
             ->map(fn ($l) => ['item_id' => (int) $l['item_id'], 'qty' => (float) $l['qty']])->values()->all();
-        if ($lines === []) return back()->withErrors(['lines' => 'السلة فاضية'])->withInput();
+        if ($lines === []) return back()->withErrors(['lines' => 'اختر صنفًا واحدًا على الأقل وحدد الكمية'])->withInput();
+        if (count($lines) > 40) return back()->withErrors(['lines' => 'الحد الأقصى 40 صنف في الطلب الواحد'])->withInput();
 
         try {
             $order = $this->orders->createStaffOrder([...$data, 'lines' => $lines, 'channel' => 'phone'], $request->user()->id);

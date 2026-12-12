@@ -88,8 +88,9 @@ class OrderService
 
         $this->assertCustomerInput($data, $phone);
 
-        $lines = $data['lines'] ?? [];
-        if ($lines === [] || count($lines) > 40) throw new \RuntimeException('السلة فاضية');
+        $lines = collect($data['lines'] ?? [])->filter(fn ($l) => (float) ($l['qty'] ?? 0) > 0)->values()->all();
+        if ($lines === []) throw new \RuntimeException('السلة فاضية');
+        if (count($lines) > 40) throw new \RuntimeException('الحد الأقصى 40 صنف في الطلب الواحد');
 
         $resolved = $this->resolveBranchAndArea($data, allowManualWithoutArea: false);
         $location = $resolved['location_id'];
@@ -144,8 +145,9 @@ class OrderService
         $phone = $this->normalizePhone($data['phone'] ?? '');
         $this->assertCustomerInput($data, $phone);
 
-        $lines = $data['lines'] ?? [];
-        if ($lines === [] || count($lines) > 40) throw new \RuntimeException('السلة فاضية');
+        $lines = collect($data['lines'] ?? [])->filter(fn ($l) => (float) ($l['qty'] ?? 0) > 0)->values()->all();
+        if ($lines === []) throw new \RuntimeException('السلة فاضية');
+        if (count($lines) > 40) throw new \RuntimeException('الحد الأقصى 40 صنف في الطلب الواحد');
 
         $payMethod = $data['pay_method'] ?? 'cash';
         if (! in_array($payMethod, ['cash', 'card', 'instapay', 'wallet'], true)) throw new \RuntimeException('طريقة الدفع مش صحيحة');
@@ -328,17 +330,21 @@ class OrderService
             $order->update(['status' => 'accepted', 'accepted_at' => now(), 'handled_by' => $userId]);
             return;
         }
+        if ($status === 'preparing' && in_array($order->status, ['new', 'accepted'], true)) {
+            $payload = ['status' => 'preparing', 'handled_by' => $userId];
+            if ($order->status === 'new') $payload['accepted_at'] = $order->accepted_at ?? now();
+            $order->update($payload);
+            return;
+        }
         if ($status === 'ready' && in_array($order->status, ['accepted', 'preparing'], true)) {
-            $has = OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->exists()
-                || OnlineOrderLine::where('order_id', $order->id)->where('prepared', '>', 0)->exists();
-            if (! $has) throw new \RuntimeException('حضّر الصناديق الأول');
             $order->update(['status' => 'ready', 'ready_at' => now()]);
             return;
         }
-        if ($status === 'out' && $order->status === 'ready') {
+        if ($status === 'out' && in_array($order->status, ['ready', 'preparing', 'accepted'], true)) {
             [$resolvedDriverId, $resolvedDriver] = $this->resolveDriver($driverId, $driver, $order->location_id);
-            if (! $resolvedDriver) throw new \RuntimeException('اكتب اسم الطيار');
-            $payload = ['status' => 'out', 'driver' => $resolvedDriver, 'out_at' => now()];
+            if (! $resolvedDriver) throw new \RuntimeException('اختار الطيار قبل خروج الطلب');
+            $payload = ['status' => 'out', 'driver' => $resolvedDriver, 'out_at' => now(), 'handled_by' => $userId];
+            if ($order->ready_at === null) $payload['ready_at'] = now();
             if (Schema::hasColumn('online_orders', 'driver_id')) $payload['driver_id'] = $resolvedDriverId;
             $order->update($payload);
             return;
@@ -347,7 +353,10 @@ class OrderService
             $this->deliver($order, $userId);
             return;
         }
-        throw new \RuntimeException('تغيير الحالة مش مسموح');
+        if ($status === $order->status) {
+            return;
+        }
+        throw new \RuntimeException('هذا الانتقال غير مسموح: '.$order->status.' → '.$status);
     }
 
     public function scan(OnlineOrder $order, string $code, ?float $qty): string
@@ -398,7 +407,12 @@ class OrderService
     {
         $order = OnlineOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
         $userId = $userId ?: (auth()->id() ?? (string) $order->handled_by ?: 'system');
-        if ($order->status !== 'out') throw new \RuntimeException('الطلب مش خارج للتوصيل');
+        if ($order->status === 'delivered') {
+            $total = round((float) ($order->total ?? $order->est_total ?? 0), 2);
+            $collected = (float) \App\Modules\Sales\Models\ShiftCollection::where('order_id', $order->id)->sum('amount');
+            return ['order_no' => $order->no, 'subtotal' => round((float) ($order->subtotal ?? 0), 2), 'delivery_fee' => (float) $order->delivery_fee, 'total' => $total, 'collected' => round($collected, 2), 'debt' => round(max(0, $total - $collected), 2)];
+        }
+        if ($order->status !== 'out') throw new \RuntimeException('لازم الطلب يكون "خرج للتوصيل" ومعه طيار قبل التسليم');
 
         $lines = OnlineOrderLine::where('order_id', $order->id)->get();
         $actual = 0.0;

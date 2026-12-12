@@ -352,7 +352,7 @@ class PosService
      */
     public function sale(int $shiftId, array $lines, float $discount, float $cash, float $card, string $idempotencyKey, string $userId, array $meta = []): Sale
     {
-        $deliveryFee = (float) ($meta['delivery_fee'] ?? 0);
+        $deliveryFee = round((float) ($meta['delivery_fee'] ?? 0), 2);
         $payMethod = (string) ($meta['pay_method'] ?? '');
         foreach (['discount' => $discount, 'cash' => $cash, 'card' => $card, 'delivery_fee' => $deliveryFee] as $name => $value) {
             if (! is_finite($value) || $value < 0 || $value > 9_999_999_999.99 || round($value, 2) != $value) {
@@ -369,12 +369,13 @@ class PosService
             throw new \RuntimeException('طريقة التحصيل غير صحيحة');
         }
 
-        $deliveryFee = round((float) ($options['delivery_fee'] ?? 0), 2);
         if ($deliveryFee < 0 || $deliveryFee > 9_999_999_999.99) {
             throw new \RuntimeException('رسوم التوصيل مش صحيحة');
         }
-        $customerId = ! empty($options['customer_id']) ? (int) $options['customer_id'] : null;
-        $driverIdOpt = isset($options['driver_id']) && $options['driver_id'] !== '' ? (int) $options['driver_id'] : null;
+        $customerId = ! empty($meta['customer_id']) ? (int) $meta['customer_id'] : null;
+        $driverIdOpt = isset($meta['driver_id']) && $meta['driver_id'] !== '' ? (int) $meta['driver_id'] : null;
+        $customerName = isset($meta['customer_name']) ? trim((string) $meta['customer_name']) : null;
+        $customerPhone = isset($meta['customer_phone']) ? trim((string) $meta['customer_phone']) : null;
 
         $payload = [
             'shift' => $shiftId,
@@ -387,7 +388,7 @@ class PosService
             'meta' => $meta,
         ];
 
-        return DB::transaction(function () use ($shiftId, $lines, $discount, $cash, $card, $idempotencyKey, $userId, $payload, $deliveryFee, $payMethod, $customerId, $driverIdOpt) {
+        return DB::transaction(function () use ($shiftId, $lines, $discount, $cash, $card, $idempotencyKey, $userId, $payload, $deliveryFee, $payMethod, $customerId, $driverIdOpt, $customerName, $customerPhone) {
             $shift = Shift::where('id', $shiftId)
                 ->where('status', 'open')
                 ->lockForUpdate()
@@ -536,8 +537,9 @@ class PosService
                 'location_id' => $shift->location_id,
                 'shift_id' => $shift->id,
                 'cashier' => $userId,
-                'customer_name' => $meta['customer_name'] ?? null,
-                'customer_phone' => $meta['customer_phone'] ?? null,
+                'customer_id' => $customer?->id,
+                'customer_name' => $customer?->name ?? ($customerName !== '' ? $customerName : null),
+                'customer_phone' => $customer?->phone ?? ($customerPhone !== '' ? $customerPhone : null),
                 'at' => now(),
                 'subtotal' => round($sub, 2),
                 'discount' => round($discount, 2),
@@ -550,16 +552,15 @@ class PosService
                 'payment_status' => $paymentStatus,
                 'collected_at' => now(),
                 'collected_by' => $userId,
-                'delivery_status' => ($meta['delivery'] ?? false) ? 'pending' : 'delivered',
-                'driver_id' => $meta['driver_id'] ?? null,
+                'delivery_status' => ((bool) ($meta['delivery'] ?? false) || $deliveryFee > 0) ? 'pending' : 'delivered',
+                'driver_id' => $resolvedDriverId,
+                'delivered_at' => ((bool) ($meta['delivery'] ?? false) || $deliveryFee > 0) ? null : now(),
                 'order_source' => $meta['order_source'] ?? 'pos',
                 'online_order_id' => $meta['online_order_id'] ?? null,
                 'reservation_id' => $meta['reservation_id'] ?? null,
                 'idempotency_key' => $idempotencyKey,
                 'request_payload' => $payload,
                 'discount_by' => $discount > 0 ? $userId : null,
-                'customer_id' => $customer?->id,
-                'driver_id' => $resolvedDriverId,
             ]);
 
             foreach ($saleLines as &$sl) {

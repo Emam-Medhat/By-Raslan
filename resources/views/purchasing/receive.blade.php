@@ -61,20 +61,54 @@
                 <tbody class="divide-y divide-slate-100">
                     @foreach ($order->lines->where(fn($l)=>$l->received < $l->qty*0.99) as $line)
                         @php($spec = $specs[$line->item_id] ?? null)
-                        <tr>
-                            <td class="px-2 py-2">{{ $line->item?->name }} @if($spec)<span class="text-xs text-slate-400">v{{ $spec->version }}</span>@endif</td>
+                        @php($checks = data_get($spec?->snapshot, 'checks', []))
+                        @php($certs = data_get($spec?->snapshot, 'certs', []))
+                        <tr class="align-top">
+                            <td class="px-2 py-2">
+                                <div class="font-semibold">{{ $line->item?->name }}</div>
+                                @if($spec)
+                                    <div class="text-xs text-slate-400">مواصفة v{{ $spec->version }}</div>
+                                    @if(!empty($checks))
+                                        <div class="mt-2 space-y-1">
+                                            <div class="text-[11px] text-slate-500">بنود الفحص</div>
+                                            @foreach($checks as $ci => $ct)
+                                                <label class="flex items-center gap-2 text-xs">
+                                                    <input type="hidden" name="lines[{{ $line->line }}][checks][{{ $ci }}][t]" value="{{ $ct }}">
+                                                    <input type="checkbox" name="lines[{{ $line->line }}][checks][{{ $ci }}][ok]" value="1">
+                                                    <span>{{ $ct }}</span>
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                    @endif
+                                    @if(!empty($certs))
+                                        <div class="mt-2 space-y-1">
+                                            <div class="text-[11px] text-slate-500">المستندات</div>
+                                            @foreach($certs as $di => $dn)
+                                                <label class="flex items-center gap-2 text-xs">
+                                                    <input type="hidden" name="lines[{{ $line->line }}][docs][{{ $di }}][n]" value="{{ $dn }}">
+                                                    <input type="checkbox" name="lines[{{ $line->line }}][docs][{{ $di }}][missing]" value="1">
+                                                    <span>غير متوفر: {{ $dn }}</span>
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                    @endif
+                                @else
+                                    <div class="text-xs text-amber-700 mt-1">لا توجد مواصفة معتمدة — الاستلام سيتطلب تجاوز.</div>
+                                @endif
+                            </td>
                             <td class="px-2 py-2">{{ $line->qty }}</td>
                             <td class="px-2 py-2">{{ $line->received }}</td>
                             <td class="px-2 py-1"><input name="lines[{{ $line->line }}][weighed]" type="number" step="0.001" min="0" class="w-24 rounded border border-slate-300 px-2 py-1"></td>
                             <td class="px-2 py-1"><input name="lines[{{ $line->line }}][rejected]" type="number" step="0.001" min="0" value="0" class="w-24 rounded border border-slate-300 px-2 py-1"></td>
                             <td class="px-2 py-1"><input name="lines[{{ $line->line }}][price]" type="number" step="0.01" value="{{ $line->price }}" class="w-24 rounded border border-slate-300 px-2 py-1"></td>
-                            <td class="px-2 py-1"><input name="lines[{{ $line->line }}][temp]" type="number" step="0.1" class="w-20 rounded border border-slate-300 px-2 py-1"></td>
+                            <td class="px-2 py-1"><input name="lines[{{ $line->line }}][temp]" type="number" step="0.1" class="w-20 rounded border border-slate-300 px-2 py-1" @if($spec && data_get($spec->snapshot,'temp_max')!==null) placeholder="≤ {{ data_get($spec->snapshot,'temp_max') }}" @endif></td>
                             <td class="px-2 py-1"><input name="lines[{{ $line->line }}][expires]" type="date" class="rounded border border-slate-300 px-2 py-1"></td>
                         </tr>
                     @endforeach
                 </tbody>
             </table>
             </div>
+            <p class="text-xs text-slate-500">في حال وجود مخالفة مواصفة/سعر/كمية سيظهر طلب تجاوز (أو استخدم تجاوز معتمد/مباشر بصلاحية).</p>
             <button class="ds-btn ds-btn-accent rounded-lg px-5 py-2 font-bold">استلام</button>
         </form>
     @endif
