@@ -249,8 +249,9 @@ class PublicOrderController
     }
     public function rpcTestLogin(Request $r): JsonResponse
     {
-        if (! config('app.debug') && ! app()->environment('local')) {
-            return response()->json(['message' => 'Not supported'], 403);
+        // Hard-gated: local/testing only AND explicit debug. Never enable on production.
+        if (app()->environment('production') || (! config('app.debug') && ! app()->environment(['local', 'testing']))) {
+            abort(404);
         }
         // Dev helper: create/find customer by phone and issue token.
         $phone = preg_replace('/\D/', '', (string) $r->input('p_phone', '')) ?? '';
@@ -263,7 +264,7 @@ class PublicOrderController
             'token_hash' => hash('sha256', $plain),
             'device' => 'test-login',
             'last_used_at' => now(),
-            'expires_at' => now()->addDays(90),
+            'expires_at' => now()->addDays(30),
             'created_at' => now(),
             'updated_at' => now(),
         ]);

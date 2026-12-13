@@ -82,13 +82,8 @@ class MobileAuthController
 
     public function anonymous(Request $request): JsonResponse
     {
-        $phone = $this->normalizePhone((string) $request->input('phone', ''));
-        if (! $phone) {
-            return response()->json(['message' => 'رقم الموبايل غير صحيح'], 422);
-        }
-        $customer = Customer::firstOrCreate(['phone' => $phone], ['name' => '']);
-        $token = $this->issueToken($customer->id, $request->userAgent());
-        return response()->json(['token' => $token, 'customer' => ['id' => $customer->id, 'phone' => $customer->phone, 'name' => $customer->name]]);
+        // Guest ordering must not mint customer-auth tokens from an arbitrary phone.
+        abort(404);
     }
 
     public function session(Request $request): JsonResponse

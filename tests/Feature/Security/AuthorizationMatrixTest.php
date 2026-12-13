@@ -47,7 +47,7 @@ class AuthorizationMatrixTest extends TestCase
 
     public function test_readonly_stock_user_cannot_adjust(): void
     {
-        $user = $this->userWith('stock.view');
+        $user = $this->userWith('nav.stock', 'stock.view');
 
         $this->actingAs($user)->get('/stock')->assertOk();
         $this->actingAs($user)->post('/stock/adjust', [
@@ -57,7 +57,7 @@ class AuthorizationMatrixTest extends TestCase
 
     public function test_expense_poster_cannot_approve(): void
     {
-        $user = $this->userWith('acc.post');
+        $user = $this->userWith('nav.expenses', 'acc.post');
         $category = ExpenseCategory::firstOrFail();
 
         $this->actingAs($user)->post('/accounts/expenses', [
@@ -70,8 +70,8 @@ class AuthorizationMatrixTest extends TestCase
 
     public function test_cashier_cannot_close_another_cashiers_shift(): void
     {
-        $a = $this->userWith('pos.sell');
-        $b = $this->userWith('pos.sell');
+        $a = $this->userWith('nav.pos', 'pos.sell');
+        $b = $this->userWith('nav.pos', 'pos.sell');
 
         $this->actingAs($a)->post('/pos/open', ['location_id' => 'roushdy', 'opening_cash' => 0])->assertSessionHasNoErrors();
         $shift = Shift::where('cashier', $a->id)->firstOrFail();
@@ -82,14 +82,14 @@ class AuthorizationMatrixTest extends TestCase
 
     public function test_user_without_users_manage_forbidden(): void
     {
-        $user = $this->userWith('stock.view');
+        $user = $this->userWith('nav.stock', 'stock.view');
 
         $this->actingAs($user)->get('/users')->assertForbidden();
     }
 
     public function test_inactive_user_is_blocked(): void
     {
-        $user = $this->userWith('stock.view');
+        $user = $this->userWith('nav.dashboard', 'stock.view');
         $user->update(['active' => false]);
 
         $this->actingAs($user->refresh())->get('/dashboard')->assertForbidden();

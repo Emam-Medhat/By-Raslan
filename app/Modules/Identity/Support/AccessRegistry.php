@@ -87,7 +87,65 @@ class AccessRegistry
             $map = [];
             foreach (self::allLinks() as $l) $map[$l['route']] = $l['permission'];
         }
-        return $map[$routeName] ?? null;
+        if (isset($map[$routeName])) return $map[$routeName];
+
+        foreach (self::routePatternMap() as $pattern => $perm) {
+            if (\Illuminate\Support\Str::is($pattern, $routeName)) return $perm;
+        }
+        return null;
+    }
+
+    /** Route-name patterns => nav permission. Most specific first. */
+    public static function routePatternMap(): array
+    {
+        return [
+            'statistics.*' => 'nav.statistics',
+            'pos.*' => 'nav.pos',
+            'sales.*' => 'nav.sales',
+            'returns.*' => 'nav.returns',
+            'reservations.*' => 'nav.reservations',
+            'reports.factory-reservations' => 'nav.reservations',
+            'order-collections*' => 'nav.collections',
+            'orders.collect*' => 'nav.collections',
+            'orders.*' => 'nav.orders',
+            'prices.*' => 'nav.prices',
+            'families.*' => 'nav.items',
+            'items.*' => 'nav.items',
+            'stock.dispose*' => 'nav.dispose',
+            'stock.adjust*' => 'nav.stock',
+            'stock.*' => 'nav.stock',
+            'stock-counts.*' => 'nav.stock_counts',
+            'stock-count-items.*' => 'nav.stock_counts',
+            'boxes.*' => 'nav.boxes',
+            'transfers.*' => 'nav.transfers',
+            'purchasing.suppliers.*' => 'nav.suppliers',
+            'purchase-returns.*' => 'nav.purchase_returns',
+            'purchasing.specs.*' => 'nav.specs',
+            'purchasing.receipts.*' => 'nav.purchasing',
+            'purchasing.*' => 'nav.purchasing',
+            'overrides.*' => 'nav.overrides',
+            'production.routes*' => 'nav.production_routes',
+            'production.station*' => 'nav.production_station',
+            'production.*' => 'nav.production',
+            'pack.*' => 'nav.pack',
+            'crates.*' => 'nav.trips',
+            'trips.*' => 'nav.trips',
+            'accounts.suppliers.*' => 'nav.accounts',
+            'accounts.*' => 'nav.accounts',
+            'cash-transfers.*' => 'nav.cash_transfers',
+            'expenses.*' => 'nav.expenses',
+            'shift-expenses.*' => 'nav.shift_expenses',
+            'shifts.*' => 'nav.shifts',
+            'delivery-areas.*' => 'nav.delivery_areas',
+            'branches.*' => 'nav.locations',
+            'locations.*' => 'nav.locations',
+            'users.*' => 'nav.users',
+            'roles.*' => 'nav.roles',
+            'notifications.*' => 'nav.notifications',
+            'audit.*' => 'nav.audit',
+            'settings.*' => 'nav.settings',
+            'dashboard*' => 'nav.dashboard',
+        ];
     }
 
     /** Map nav permission to underlying business permissions it should imply. */

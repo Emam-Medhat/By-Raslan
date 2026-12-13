@@ -3,6 +3,7 @@
 namespace App\Modules\Purchasing\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ReceiptLine extends Model
 {
@@ -19,5 +20,15 @@ class ReceiptLine extends Model
             'price' => 'decimal:2',
             'expires' => 'date',
         ];
+    }
+
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(\App\Modules\Catalog\Models\Item::class);
+    }
+
+    public function receipt(): BelongsTo
+    {
+        return $this->belongsTo(Receipt::class);
     }
 }
