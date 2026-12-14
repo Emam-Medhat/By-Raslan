@@ -15,6 +15,7 @@ class OrderCollectionController
     public function index(Request $request): View
     {
         $status = $request->string('status')->toString();
+        if ($status === '') $status = 'pending_collection';
         $q = OnlineOrder::with(['customer','location'])->orderByDesc('id');
         $user = $request->user();
         if ($user && !$user->isOwner()) {
@@ -23,7 +24,7 @@ class OrderCollectionController
         }
         if ($status === 'pending_collection') $q->whereNull('collected_at')->whereIn('status',['out','delivered']);
         elseif ($status === 'collected') $q->whereNotNull('collected_at');
-        elseif ($status !== '') $q->where('status', $status);
+        elseif ($status !== '' && $status !== 'all') $q->where('status', $status);
         $orders = $q->paginate(30)->withQueryString();
         return view('orders.collections', compact('orders','status'));
     }

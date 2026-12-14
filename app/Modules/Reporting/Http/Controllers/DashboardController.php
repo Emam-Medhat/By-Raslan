@@ -306,7 +306,7 @@ class DashboardController
     {
         $requested = $request->string('location_id')->toString();
         $canChoose = $user->isOwner() || $user->hasPermission('acc.view');
-        if (!$canChoose) return $user->home_location_id ?: null;
+        if (!$canChoose) return $user->home_location_id ?: '__no_location__';
         if ($requested === '' || $requested === 'all') return null;
         return in_array($requested, $visibleIds, true) ? $requested : null;
     }
@@ -339,9 +339,9 @@ class DashboardController
 
             $todaySales = (float) Sale::query()->whereDate('at', $today)->when($locationId, fn($q) => $q->where('location_id', $locationId))->sum('total');
             $yesterdaySales = (float) Sale::query()->whereDate('at', $yesterday)->when($locationId, fn($q) => $q->where('location_id', $locationId))->sum('total');
-            $weekSales = (float) Sale::query()->whereBetween('at', [$weekStart, $today])->when($locationId, fn($q) => $q->where('location_id', $locationId))->sum('total');
-            $monthSales = (float) Sale::query()->whereBetween('at', [$monthStart, $today])->when($locationId, fn($q) => $q->where('location_id', $locationId))->sum('total');
-            $yearSales = (float) Sale::query()->whereBetween('at', [$yearStart, $today])->when($locationId, fn($q) => $q->where('location_id', $locationId))->sum('total');
+            $weekSales = (float) Sale::query()->whereBetween('at', [$weekStart, $today->copy()->endOfDay()])->when($locationId, fn($q) => $q->where('location_id', $locationId))->sum('total');
+            $monthSales = (float) Sale::query()->whereBetween('at', [$monthStart, $today->copy()->endOfDay()])->when($locationId, fn($q) => $q->where('location_id', $locationId))->sum('total');
+            $yearSales = (float) Sale::query()->whereBetween('at', [$yearStart, $today->copy()->endOfDay()])->when($locationId, fn($q) => $q->where('location_id', $locationId))->sum('total');
 
             $items[] = $this->kpi('إجمالي المبيعات (الفترة)', $salesTotal, 'ج.م', $this->changePercent($salesTotal, $prevSalesTotal), 'chart-line', 'sales.index', 'currency');
             $items[] = $this->kpi('مبيعات اليوم', $todaySales, 'ج.م', $this->changePercent($todaySales, $yesterdaySales), 'calendar-day', 'sales.index', 'currency');

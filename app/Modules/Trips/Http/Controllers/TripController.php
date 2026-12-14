@@ -102,4 +102,24 @@ class TripController
 
         return back()->with('status', 'تم خروج العربية');
     }
+
+    public function arrive(Trip $trip): RedirectResponse
+    {
+        try {
+            $this->trips->arrive($trip->id);
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['trip' => $e->getMessage()]);
+        }
+        return back()->with('status', 'تم تسجيل وصول العربية');
+    }
+
+    public function close(Trip $trip): RedirectResponse
+    {
+        try {
+            $this->trips->close($trip->id);
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['trip' => $e->getMessage()]);
+        }
+        return back()->with('status', 'تم إنهاء الرحلة');
+    }
 }

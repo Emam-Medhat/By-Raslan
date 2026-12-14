@@ -21,5 +21,7 @@ Route::middleware(['auth', 'active', 'nav.access'])->group(function () {
         Route::post('/trips/{trip}/load', [TripController::class, 'load'])->name('trips.load');
         Route::post('/trips/{trip}/unload', [TripController::class, 'unload'])->name('trips.unload');
         Route::post('/trips/{trip}/depart', [TripController::class, 'depart'])->name('trips.depart');
+        Route::post('/trips/{trip}/arrive', [TripController::class, 'arrive'])->name('trips.arrive');
+        Route::post('/trips/{trip}/close', [TripController::class, 'close'])->name('trips.close');
     });
 });

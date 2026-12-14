@@ -93,7 +93,7 @@ class OrderCollectionService
             foreach (OnlineOrderLine::where('order_id', $order->id)->orderBy('line')->get() as $orderLine) {
                 $boxes = $activeBoxes->get($orderLine->line, collect());
                 $boxedQty = (float) $boxes->sum('qty');
-                $preparedQty = (float) $orderLine->prepared;
+                $preparedQty = (float) $orderLine->prepared > 0 ? (float) $orderLine->prepared : (float) $orderLine->qty;
                 if ($preparedQty <= 0) continue;
                 if ($preparedQty + 0.001 < $boxedQty) {
                     throw new \RuntimeException('كمية الأطباق الممسوحة أكبر من الكمية المحضرة.');

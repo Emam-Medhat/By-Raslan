@@ -562,6 +562,7 @@ class PosService
                 'request_payload' => $payload,
                 'discount_by' => $discount > 0 ? $userId : null,
             ]);
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('sale.create', 'sales', (string) $sale->id, null, ['no' => $sale->no, 'total' => $sale->total]); } catch (\Throwable $e) {}
 
             foreach ($saleLines as &$sl) {
                 $sl['sale_id'] = $sale->id;

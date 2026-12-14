@@ -58,6 +58,20 @@
         <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-3 text-sm">
             العربية خرجت في {{ $trip->left_at }} — الحالة: {{ $trip->status }}
         </div>
+        @if ($trip->status === 'out')
+            <form method="POST" action="{{ route('trips.arrive', $trip) }}">
+                @csrf
+                <button class="ds-btn ds-btn-primary rounded-lg px-5 py-2 font-bold">تأكيد الوصول</button>
+            </form>
+        @elseif ($trip->status === 'arrived')
+            <div class="bg-sky-50 border border-sky-200 text-sky-800 rounded-lg px-4 py-3 text-sm">وصلت العربية وتم التفريغ — جاهزة للإنهاء.</div>
+            <form method="POST" action="{{ route('trips.close', $trip) }}">
+                @csrf
+                <button class="ds-btn ds-btn-secondary rounded-lg px-5 py-2 font-bold">إنهاء الرحلة</button>
+            </form>
+        @elseif ($trip->status === 'done')
+            <div class="bg-slate-50 border border-slate-200 text-slate-700 rounded-lg px-4 py-3 text-sm">الرحلة منتهية ومغلقة.</div>
+        @endif
     @endif
 
     <div class="ds-card overflow-x-auto">

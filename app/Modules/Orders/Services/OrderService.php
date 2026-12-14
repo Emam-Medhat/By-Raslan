@@ -416,7 +416,10 @@ class OrderService
 
         $lines = OnlineOrderLine::where('order_id', $order->id)->get();
         $actual = 0.0;
-        foreach ($lines as $l) { $actual += round((float) $l->prepared * (float) $l->unit_price, 2); }
+        foreach ($lines as $l) {
+            $effQty = (float) $l->prepared > 0 ? (float) $l->prepared : (float) $l->qty;
+            $actual += round($effQty * (float) $l->unit_price, 2);
+        }
         $total = round($actual + (float) $order->delivery_fee, 2);
 
         $boxes = OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->get();
@@ -455,15 +458,20 @@ class OrderService
 
         $lines = OnlineOrderLine::where('order_id', $order->id)->get();
         $actual = 0.0;
-        foreach ($lines as $l) { $actual += round((float) $l->prepared * (float) $l->unit_price, 2); }
+        foreach ($lines as $l) {
+            $effQty = (float) $l->prepared > 0 ? (float) $l->prepared : (float) $l->qty;
+            $actual += round($effQty * (float) $l->unit_price, 2);
+        }
         $total = round($actual + (float) $order->delivery_fee, 2);
         $amount = $amount ?? $total;
-        if ($amount <= 0 || $amount > $total) throw new \RuntimeException('مبلغ التحصيل مش صحيح');
+        $amount = round((float) $amount, 2);
+        if ($amount <= 0 || $amount > $total) throw new \RuntimeException('مبلغ التحصيل مش صحيح — الإجمالي ' . number_format($total, 2) . ' ج');
 
-        $this->deliver($order->fresh(), $userId);
+        $deliverResult = $this->deliver($order->fresh(), $userId);
         $order = OnlineOrder::findOrFail($order->id);
-        $collected = 0.0; $debt = 0.0;
-        if ($amount > 0) {
+        $collected = (float) ($deliverResult['collected'] ?? 0);
+        $debt = round(max(0, $total - $collected), 2);
+        if ($collected <= 0 && $amount > 0) {
             $collected = $this->collectCash($order, $amount, $method, $userId, 'تحصيل طلب #'.$order->no);
             $debt = round(max(0, $total - $collected), 2);
             $order->update(['paid' => $debt <= 0.0001]);

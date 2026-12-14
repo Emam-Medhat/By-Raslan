@@ -13,3 +13,6 @@ Route::get('/', function () {
 Route::view('/soon', 'soon')->name('soon');
 Route::get('/order', [PublicOrderController::class, 'shop'])->name('public.order');
 Route::get('/t/{token}', [PublicOrderController::class, 'trackPage'])->name('public.track');
+Route::get('/menu', fn () => redirect()->route('public.order'))->name('public.menu');
+Route::get('/branches', fn () => redirect()->route('public.order'))->name('public.branches');
+Route::get('/track', fn () => redirect()->route('public.order'))->name('public.track-home');

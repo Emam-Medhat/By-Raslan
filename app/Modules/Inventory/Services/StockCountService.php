@@ -15,11 +15,12 @@ class StockCountService
     /**
      * Create a new stock count for a location.
      */
-    public function create(string $locationId, string $userId): StockCount
+    public function create(string $locationId, string $userId, ?string $notes = null): StockCount
     {
         return StockCount::create([
             'location_id' => $locationId,
             'user_id' => $userId,
+            'notes' => $notes,
             'count_number' => 'SC-' . date('Ymd') . '-' . str_pad((string) (StockCount::whereDate('created_at', today())->count() + 1), 3, '0', STR_PAD_LEFT),
             'status' => 'draft',
         ]);

@@ -202,4 +202,28 @@ class TripService
             return $created;
         });
     }
+
+    public function arrive(int $tripId): void
+    {
+        DB::transaction(function () use ($tripId) {
+            $trip = Trip::where('id', $tripId)->lockForUpdate()->firstOrFail();
+            if ($trip->status === 'arrived') return;
+            if ($trip->status !== 'out') {
+                throw new \RuntimeException('الرحلة لازم تكون خرجت الأول قبل الوصول');
+            }
+            $trip->update(['status' => 'arrived']);
+        });
+    }
+
+    public function close(int $tripId): void
+    {
+        DB::transaction(function () use ($tripId) {
+            $trip = Trip::where('id', $tripId)->lockForUpdate()->firstOrFail();
+            if ($trip->status === 'done') return;
+            if ($trip->status !== 'arrived') {
+                throw new \RuntimeException('سجّل وصول العربية الأول قبل الإغلاق');
+            }
+            $trip->update(['status' => 'done']);
+        });
+    }
 }

@@ -101,6 +101,7 @@ class SupplierController
             return back()->withErrors(['payment' => $e->getMessage()]);
         }
 
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('supplier.pay', 'suppliers', (string) $supplier->id, null, ['amount' => (float) $data['amount'], 'method' => $data['method']]); } catch (\Throwable $e) {}
         return back()->with('status', 'تم تسجيل الدفعة');
     }
 }

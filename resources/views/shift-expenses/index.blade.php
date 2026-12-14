@@ -8,6 +8,22 @@
     <div class="flex items-center justify-between">
         <h1 class="text-xl font-bold">مصروفات الورديات</h1>
         <a href="{{ route('shifts.index') }}" class="ds-btn ds-btn-secondary ds-btn-sm">→ الورديات</a>
+        <span class="flex items-center gap-2">
+            <select id="newShiftSelect" class="ds-input !h-9 !py-1 w-52">
+                <option value="">— اختر وردية مفتوحة —</option>
+                @foreach(($openShifts ?? collect()) as $os)
+                    <option value="{{ $os->id }}">وردية #{{ $os->id }} — {{ $os->location?->name ?? $os->location_id }}</option>
+                @endforeach
+            </select>
+            <a id="newItemBtn" href="#" class="ds-btn ds-btn-primary ds-btn-sm">مصروف وردية جديد</a>
+        </span>
+        <script>
+            document.getElementById('newShiftSelect')?.addEventListener('change', function () {
+                const btn = document.getElementById('newItemBtn');
+                if (!this.value) { btn.removeAttribute('href'); return; }
+                btn.href = {{ Illuminate\Support\Js::from(route('shift-expenses.create', '__SHIFT__')) }}.replace('__SHIFT__', this.value);
+            });
+        </script>
     </div>
 
     <form method="GET" class="ds-card p-4 grid gap-3 sm:grid-cols-3">

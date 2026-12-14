@@ -47,7 +47,7 @@ class StockCountController
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $count = $this->stockCount->create($validated['location_id'], auth()->id());
+        $count = $this->stockCount->create($validated['location_id'], auth()->id(), $validated['notes'] ?? null);
 
         return redirect()->route('stock-counts.show', $count)->with('status', 'تم إنشاء الجرد');
     }

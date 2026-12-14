@@ -15,10 +15,19 @@ class StockController
     {
     }
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        $balances = $this->stock->balance();
-        $items = Item::whereIn('id', $balances->pluck('item_id')->unique())->get()->keyBy('id');
+        $all = $this->stock->balance();
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = 50;
+        $balances = new \Illuminate\Pagination\LengthAwarePaginator(
+            $all->slice(($page - 1) * $perPage, $perPage)->values(),
+            $all->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+        $items = Item::whereIn('id', $all->pluck('item_id')->unique())->get()->keyBy('id');
         $locations = Location::all()->keyBy('id');
 
         return view('stock.index', compact('balances', 'items', 'locations'));
@@ -54,6 +63,7 @@ class StockController
             auth()->id(),
         );
 
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('stock.adjust', 'stock_moves', (string) $data["item_id"], null, ['location_id' => $data['location_id'], 'qty' => (float) $data['qty']]); } catch (\Throwable $e) {}
         return back()->with('status', 'تم تسجيل التسوية');
     }
 

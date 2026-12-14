@@ -41,6 +41,27 @@
         @endcan
     @endif
 
+    <div class="ds-card overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-slate-50/80 text-slate-500"><tr><th class="text-right px-4 py-3">الصنف</th><th class="text-right px-4 py-3">الكمية</th><th class="text-right px-4 py-3">المستلم</th><th class="text-right px-4 py-3">السعر</th><th class="text-right px-4 py-3">الإجمالي</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+                @php($poTotal = 0)
+                @foreach ($order->lines as $line)
+                    @php($lineTotal = (float) $line->qty * (float) $line->price)
+                    @php($poTotal += $lineTotal)
+                    <tr>
+                        <td class="px-4 py-3">{{ $line->item?->name }}</td>
+                        <td class="px-4 py-3 num">{{ $line->qty }}</td>
+                        <td class="px-4 py-3 num">{{ $line->received }}</td>
+                        <td class="px-4 py-3 num">{{ number_format((float) $line->price, 2) }}</td>
+                        <td class="px-4 py-3 num">{{ number_format($lineTotal, 2) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot><tr class="font-bold"><td colspan="4" class="px-4 py-3">إجمالي الأمر</td><td class="px-4 py-3 num">{{ number_format($poTotal, 2) }}</td></tr></tfoot>
+        </table>
+    </div>
+
     <div class="ds-card p-5">
         @if (in_array($order->status, ['open', 'partial']))
             @can('purchase.edit')

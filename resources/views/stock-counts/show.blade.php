@@ -22,6 +22,13 @@
         </div>
     </div>
 
+    @if($stockCount->notes)
+        <div class="ds-card p-4">
+            <div class="text-xs text-slate-500 mb-1">ملاحظات الجرد</div>
+            <div class="text-sm">{{ $stockCount->notes }}</div>
+        </div>
+    @endif
+
     {{-- Add Item Form --}}
     @if($stockCount->status !== 'approved')
     <div x-data="{ show: false }" class="bg-white rounded-xl border border-slate-200 p-5">

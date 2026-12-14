@@ -70,5 +70,6 @@
             </tbody>
         </table>
     </div>
+    <div>{{ $balances->links() }}</div>
 </div>
 @endsection

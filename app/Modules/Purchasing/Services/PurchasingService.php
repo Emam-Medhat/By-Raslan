@@ -211,7 +211,7 @@ class PurchasingService
                         'receipt_id' => $receipt->id,
                         'item_id' => $poLine->item_id,
                         'check_text' => $check['t'] ?? ($check['text'] ?? 'بند'),
-                        'ok' => (bool) ($check['ok'] ?? true),
+                        'ok' => filter_var($check['ok'] ?? false, FILTER_VALIDATE_BOOL),
                         'created_at' => now(),
                     ]);
                 }

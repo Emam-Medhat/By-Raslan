@@ -10,10 +10,9 @@ class ShopController
 {
     public function __construct(private readonly OrderService $orders) {}
 
-    public function show(): View
+    public function show()
     {
-        $branches = $this->orders->branches();
-        return view('shop.index', compact('branches'));
+        return redirect()->route('public.order');
     }
 
     public function track(string $token): View

@@ -20,7 +20,9 @@ class PublicOrderController
         $location = request('location', $branches[0]['id'] ?? null);
         $menu = $location ? $this->orders->menu($location) : [];
 
-        return view('public.order', compact('branches', 'location', 'menu'));
+        $onlineOpen = app(\App\Modules\Settings\Services\SettingsService::class)->bool('online.open', true);
+
+        return view('public.order', compact('branches', 'location', 'menu', 'onlineOpen'));
     }
 
     public function trackPage(string $token): View
@@ -101,6 +103,7 @@ class PublicOrderController
             'brands' => ['rostos' => 'روستوز', 'market' => 'رسلان ماركت', 'oricci' => 'تودزي'],
             'note' => (string) $settings->get('online.weight_note', 'السعر النهائي بيتحسب بالوزن الفعلي للعلبة'),
             'test_mode' => (bool) $settings->bool('app.test_mode', false),
+            'online_open' => (bool) $settings->bool('online.open', true),
             'branches' => $branches,
         ]);
     }

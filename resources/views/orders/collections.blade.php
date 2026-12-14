@@ -9,7 +9,7 @@
     @if($errors->any())<div class="ds-alert ds-alert-danger">{{ $errors->first() }}</div>@endif
 
     <div class="ds-card p-4 flex gap-2 flex-wrap">
-        <a href="{{ route('orders.collections') }}" class="ds-btn ds-btn-sm {{ $status===''?'ds-btn-primary':'ds-btn-secondary' }}">الكل</a>
+        <a href="{{ route('orders.collections',['status'=>'all']) }}" class="ds-btn ds-btn-sm {{ $status==='all'?'ds-btn-primary':'ds-btn-secondary' }}">الكل</a>
         <a href="{{ route('orders.collections',['status'=>'pending_collection']) }}" class="ds-btn ds-btn-sm {{ $status==='pending_collection'?'ds-btn-primary':'ds-btn-secondary' }}">بانتظار التحصيل</a>
         <a href="{{ route('orders.collections',['status'=>'collected']) }}" class="ds-btn ds-btn-sm {{ $status==='collected'?'ds-btn-primary':'ds-btn-secondary' }}">تم التحصيل</a>
     </div>
@@ -36,14 +36,14 @@
                         @if(!$o->collected_at)
                         <form method="POST" action="{{ route('orders.collect', $o) }}" class="flex gap-1 items-center flex-wrap">
                             @csrf
-                            <label class="text-xs"><input type="checkbox" name="delivered" value="1" checked> تم التسليم</label>
+                            <label class="text-xs"><input type="checkbox" name="delivered" value="1"> تم التسليم</label>
                             <select name="method" class="ds-input !h-9 !py-1 w-28">
-                                <option value="cash">Cash</option>
-                                <option value="instapay">InstaPay</option>
-                                <option value="visa">Visa</option>
-                                <option value="wallet">Wallet</option>
+                                <option value="cash">كاش</option>
+                                <option value="instapay">إنستا باي</option>
+                                <option value="visa">فيزا</option>
+                                <option value="wallet">محفظة</option>
                             </select>
-                            <input name="amount" type="number" step="0.01" min="0" value="{{ (float)($o->total ?? $o->est_total) }}" class="ds-input !h-9 !py-1 w-28" dir="ltr">
+                            <input name="amount" type="number" step="0.01" min="0" value="{{ number_format((float)($o->total ?? $o->est_total), 2, '.', '') }}" class="ds-input !h-9 !py-1 w-28" dir="ltr">
                             <button class="ds-btn ds-btn-sm ds-btn-primary">تسجيل التحصيل</button>
                         </form>
                         @else

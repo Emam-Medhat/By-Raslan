@@ -112,6 +112,7 @@ class UserController
         abort_if($user->isOwner(), 403, 'لا يمكن تعطيل حساب المالك');
         $user->update(['active' => ! $user->active]);
 
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('user.toggle', 'users', (string) $user->id, null, ['active' => $user->active]); } catch (\Throwable $e) {}
         return back()->with('status', $user->active ? 'تم تفعيل الحساب' : 'تم تعطيل الحساب');
     }
 

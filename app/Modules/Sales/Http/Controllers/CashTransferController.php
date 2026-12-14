@@ -30,7 +30,8 @@ class CashTransferController
 
         $transfers = $query->paginate(20)->withQueryString();
 
-        return view('cash-transfers.index', compact('transfers'));
+        $openShifts = Shift::where('status','open')->with('location')->orderByDesc('id')->get();
+        return view('cash-transfers.index', compact('transfers','openShifts'));
     }
 
     public function create(Shift $shift): View

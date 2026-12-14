@@ -72,10 +72,11 @@
                                         <div class="mt-2 space-y-1">
                                             <div class="text-[11px] text-slate-500">بنود الفحص</div>
                                             @foreach($checks as $ci => $ct)
+                                                @php($ctText = is_array($ct) ? (string) ($ct['t'] ?? $ct['text'] ?? $ct['name'] ?? '') : (string) $ct)
                                                 <label class="flex items-center gap-2 text-xs">
-                                                    <input type="hidden" name="lines[{{ $line->line }}][checks][{{ $ci }}][t]" value="{{ $ct }}">
+                                                    <input type="hidden" name="lines[{{ $line->line }}][checks][{{ $ci }}][t]" value="{{ $ctText }}">
                                                     <input type="checkbox" name="lines[{{ $line->line }}][checks][{{ $ci }}][ok]" value="1">
-                                                    <span>{{ $ct }}</span>
+                                                    <span>{{ $ctText }}</span>
                                                 </label>
                                             @endforeach
                                         </div>
@@ -84,10 +85,11 @@
                                         <div class="mt-2 space-y-1">
                                             <div class="text-[11px] text-slate-500">المستندات</div>
                                             @foreach($certs as $di => $dn)
+                                                @php($dnText = is_array($dn) ? (string) ($dn['n'] ?? $dn['name'] ?? $dn['text'] ?? '') : (string) $dn)
                                                 <label class="flex items-center gap-2 text-xs">
-                                                    <input type="hidden" name="lines[{{ $line->line }}][docs][{{ $di }}][n]" value="{{ $dn }}">
+                                                    <input type="hidden" name="lines[{{ $line->line }}][docs][{{ $di }}][n]" value="{{ $dnText }}">
                                                     <input type="checkbox" name="lines[{{ $line->line }}][docs][{{ $di }}][missing]" value="1">
-                                                    <span>غير متوفر: {{ $dn }}</span>
+                                                    <span>غير متوفر: {{ $dnText }}</span>
                                                 </label>
                                             @endforeach
                                         </div>

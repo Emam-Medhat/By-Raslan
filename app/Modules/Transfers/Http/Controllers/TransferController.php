@@ -42,6 +42,10 @@ class TransferController
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
+        if ($data['from_loc'] === $data['to_loc']) {
+            return back()->withErrors(['to_loc' => 'من وإلى لازم يكونوا موقعين مختلفين']);
+        }
+
         try {
             $transfer = $this->transfers->send(
                 $data['from_loc'],

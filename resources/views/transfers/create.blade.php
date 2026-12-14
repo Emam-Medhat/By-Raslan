@@ -10,19 +10,23 @@
         <div class="grid gap-4 sm:grid-cols-2">
             <div>
                 <label class="block text-sm font-semibold mb-1">من موقع</label>
-                <select name="from_loc" class="w-full ds-input">
+                <select name="from_loc" required class="w-full ds-input @error('from_loc') !border-red-400 @enderror">
+                    <option value="">— اختر موقع المصدر —</option>
                     @foreach ($locations as $location)
-                        <option value="{{ $location->id }}">{{ $location->name }}</option>
+                        <option value="{{ $location->id }}" @selected(old('from_loc') == $location->id)>{{ $location->name }}</option>
                     @endforeach
                 </select>
+                @error('from_loc')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
             </div>
             <div>
                 <label class="block text-sm font-semibold mb-1">إلى موقع</label>
-                <select name="to_loc" class="w-full ds-input">
+                <select name="to_loc" required class="w-full ds-input @error('to_loc') !border-red-400 @enderror">
+                    <option value="">— اختر موقع الوجهة —</option>
                     @foreach ($locations as $location)
-                        <option value="{{ $location->id }}">{{ $location->name }}</option>
+                        <option value="{{ $location->id }}" @selected(old('to_loc') == $location->id)>{{ $location->name }}</option>
                     @endforeach
                 </select>
+                @error('to_loc')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
             </div>
         </div>
         <div>

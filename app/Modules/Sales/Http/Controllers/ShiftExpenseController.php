@@ -25,7 +25,8 @@ class ShiftExpenseController
 
         $expenses = $query->paginate(20)->withQueryString();
 
-        return view('shift-expenses.index', compact('expenses'));
+        $openShifts = Shift::where('status','open')->with('location')->orderByDesc('id')->get();
+        return view('shift-expenses.index', compact('expenses','openShifts'));
     }
 
     public function create(Shift $shift): View

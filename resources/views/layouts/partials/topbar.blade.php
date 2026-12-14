@@ -24,12 +24,7 @@
         </div>
     </div>
 
-    <div class="topbar-center">
-        <label class="topbar-search" aria-label="بحث">
-            <x-icon name="search" size="18" class="text-slate-400" />
-            <input type="search" placeholder="ابحث في النظام..." autocomplete="off">
-        </label>
-    </div>
+    <div class="topbar-center"></div>
 
     <div class="topbar-zone topbar-zone-end">
         <div class="topbar-date hidden lg:flex items-center gap-2 text-slate-500">

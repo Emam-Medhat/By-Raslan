@@ -88,6 +88,7 @@ class ReturnController
     {
         try { $this->returns->approve($return, $request->user()->id); }
         catch (\RuntimeException $e) { return back()->withErrors(['return' => $e->getMessage()]); }
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('return.approve', 'sales_returns', (string) $return->id, null, ['sale_no' => $return->sale_no ?? null]); } catch (\Throwable $e) {}
         return back()->with('status', 'تمت الموافقة وإعادة المخزون');
     }
 
@@ -95,6 +96,7 @@ class ReturnController
     {
         try { $this->returns->reject($return, $request->user()->id); }
         catch (\RuntimeException $e) { return back()->withErrors(['return' => $e->getMessage()]); }
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('return.reject', 'sales_returns', (string) $return->id, null, null); } catch (\Throwable $e) {}
         return back()->with('status', 'تم رفض المرتجع');
     }
 }

@@ -49,6 +49,7 @@ class SettingController
         $this->settings->set('online.weight_note', (string) $request->input('note', ''));
         $this->settings->set('app.test_mode', $request->boolean('test'));
 
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('settings.update', 'settings', (string) 'online.open', null, ['open' => $request->boolean('open')]); } catch (\Throwable $e) {}
         return back()->with('status', 'تم حفظ الإعدادات');
     }
 }

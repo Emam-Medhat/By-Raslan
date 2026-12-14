@@ -4,6 +4,9 @@
 
 @section('content')
 <div class="max-w-5xl mx-auto p-4 space-y-4">
+    @if (!($onlineOpen ?? true))
+        <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 font-bold text-amber-800">استقبال الطلبات الأونلاين مقفول حاليًا — جرّب تاني بعدين أو كلّمنا.</div>
+    @endif
     <div class="ds-card p-4 flex flex-wrap gap-3 items-center justify-between">
         <div>
             <h1 class="text-2xl font-bold">اطلب أونلاين</h1>
@@ -49,7 +52,7 @@
                     <option value="instapay">إنستاباي</option>
                 </select>
                 <textarea id="note" placeholder="ملاحظة" class="w-full ds-input"></textarea>
-                <button id="placeBtn" class="w-full ds-btn ds-btn-primary rounded-lg px-4 py-2 font-bold">تأكيد الطلب</button>
+                <button id="placeBtn" class="w-full ds-btn ds-btn-primary rounded-lg px-4 py-2 font-bold" @disabled(!($onlineOpen ?? true))>تأكيد الطلب</button>
                 <div id="msg" class="text-sm"></div>
             </div>
         </div>
