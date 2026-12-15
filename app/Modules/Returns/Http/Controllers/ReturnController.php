@@ -73,7 +73,7 @@ class ReturnController
             if (($data['refund_method'] ?? null) && \Illuminate\Support\Facades\Schema::hasColumn('sales_returns','refund_method')) {
                 $updates = ['refund_method' => $data['refund_method']];
                 if (\Illuminate\Support\Facades\Schema::hasColumn('sales_returns','refund_amount')) {
-                    $updates['refund_amount'] = $data['refund_method'] === 'none' ? 0.0 : (float) $return->total;
+                    $updates['refund_amount'] = $data['refund_method'] === 'none' ? 0.0 : (float) ($return->refund_amount ?? 0);
                 }
                 $return->update($updates);
             }

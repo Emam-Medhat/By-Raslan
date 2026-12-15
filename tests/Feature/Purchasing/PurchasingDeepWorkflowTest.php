@@ -47,14 +47,14 @@ class PurchasingDeepWorkflowTest extends TestCase
         $admin = $this->makeUser(['purchase.edit','stock.view','nav.suppliers']);
         $this->actingAs($admin)->get('/purchasing/suppliers')->assertOk();
         $this->actingAs($admin)->post('/purchasing/suppliers', [])->assertSessionHasErrors(['name']);
-        $this->actingAs($admin)->post('/purchasing/suppliers', ['name'=>'مورد واحد','phone'=>'010','terms'=>'اجل'])->assertRedirect();
+        $this->actingAs($admin)->post('/purchasing/suppliers', ['name'=>'مورد واحد','phone'=>'01099988777','terms'=>'اجل'])->assertRedirect();
         $supplier = Supplier::where('name','مورد واحد')->firstOrFail();
         $this->assertTrue((bool)$supplier->active);
 
-        $this->actingAs($admin)->put('/purchasing/suppliers/'.$supplier->id, ['name'=>'مورد معدل','phone'=>'011','terms'=>'كاش','active'=>1])->assertRedirect();
+        $this->actingAs($admin)->put('/purchasing/suppliers/'.$supplier->id, ['name'=>'مورد معدل','phone'=>'01199988777','terms'=>'كاش','active'=>1])->assertRedirect();
         $supplier->refresh();
         $this->assertSame('مورد معدل', $supplier->name);
-        $this->assertSame('011', $supplier->phone);
+        $this->assertSame('01199988777', $supplier->phone);
 
         $this->actingAs($admin)->post('/purchasing/suppliers/'.$supplier->id.'/toggle')->assertRedirect();
         $this->assertFalse((bool)$supplier->fresh()->active);
@@ -220,7 +220,7 @@ class PurchasingDeepWorkflowTest extends TestCase
 
         $payer = $this->makeUser(['acc.pay','nav.suppliers','stock.view']);
         $this->actingAs($payer)->post('/purchasing/suppliers/'.$supplier->id.'/pay', ['amount'=>0,'method'=>'cash'])->assertSessionHasErrors();
-        $this->actingAs($payer)->post('/purchasing/suppliers/'.$supplier->id.'/pay', ['amount'=>5,'method'=>'cash','note'=>'دفعة'])->assertRedirect();
+        $this->actingAs($payer)->post('/purchasing/suppliers/'.$supplier->id.'/pay', ['amount'=>5,'method'=>'cash','note'=>'دفعة','ref'=>'REF-1'])->assertRedirect();
         $this->assertDatabaseHas('supplier_payments', ['supplier_id'=>$supplier->id,'amount'=>5.00,'method'=>'cash']);
         $this->assertSame(1, SupplierPayment::where('supplier_id',$supplier->id)->count());
 

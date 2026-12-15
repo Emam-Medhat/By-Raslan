@@ -33,7 +33,7 @@ class InventoryDeepWorkflowTest extends TestCase
         $this->assertDatabaseMissing('stock_moves', ['item_id'=>$item->id,'location_id'=>'main','kind'=>'adjust','reason'=>'تالف']);
 
         $this->actingAs($owner)->post('/stock/adjust', [
-            'item_id'=>$item->id,'location_id'=>'main','qty'=>'-5','note'=>'تالف'
+            'item_id'=>$item->id,'location_id'=>'main','qty'=>'-5','note'=>'تالف','override'=>'1'
         ])->assertRedirect();
 
         $this->assertDatabaseHas('stock_moves', ['item_id'=>$item->id,'location_id'=>'main','kind'=>'adjust','qty'=>-5,'reason'=>'تالف']);

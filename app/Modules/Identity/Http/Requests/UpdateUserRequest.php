@@ -24,6 +24,7 @@ class UpdateUserRequest extends FormRequest
             'password' => ['nullable', 'string', 'min:8', 'max:255'],
             'role_id' => ['nullable', 'exists:roles,id'],
             'active' => ['sometimes', 'boolean'],
+            'home_location_id' => ['nullable', 'string', 'exists:locations,id'],
             'nav_permissions' => ['nullable', 'array'],
             'nav_permissions.*' => ['string', Rule::in($navIds)],
         ];

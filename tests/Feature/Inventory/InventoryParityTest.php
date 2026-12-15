@@ -211,7 +211,7 @@ class InventoryParityTest extends TestCase
 
         // negative adjust is allowed (credit) and recorded
         $this->actingAs($this->owner())->post('/stock/adjust', [
-            'item_id' => $item->id, 'location_id' => 'main', 'qty' => '-2.5', 'note' => 'خصم',
+            'item_id' => $item->id, 'location_id' => 'main', 'qty' => '-2.5', 'note' => 'خصم', 'override' => '1'
         ])->assertRedirect();
         $this->assertDatabaseHas('stock_moves', ['item_id' => $item->id, 'qty' => -2.5]);
         $this->assertSame(-2.5, (float) StockMove::where('item_id', $item->id)->where('location_id', 'main')->sum('qty'));

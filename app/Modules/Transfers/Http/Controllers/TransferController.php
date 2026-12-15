@@ -19,15 +19,15 @@ class TransferController
 
     public function index(): View
     {
-        $transfers = Transfer::withCount('boxes')->orderByDesc('id')->get();
-        $locations = Location::orderBy('name')->get();
+        $transfers = Transfer::with(['fromLocation', 'toLocation'])->withCount('boxes')->orderByDesc('id')->get();
+        $locations = Location::whereIn('type', ['shop', 'dark'])->orderBy('name')->get();
 
         return view('transfers.index', compact('transfers', 'locations'));
     }
 
     public function create(): View
     {
-        $locations = Location::orderBy('name')->get();
+        $locations = Location::whereIn('type', ['shop', 'dark'])->orderBy('name')->get();
 
         return view('transfers.create', compact('locations'));
     }

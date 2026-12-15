@@ -44,7 +44,7 @@ class SupplierController
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^(010|011|012|015)[0-9]{8}$/'],
             'terms' => ['nullable', 'string', 'max:120'],
         ]);
 
@@ -57,7 +57,7 @@ class SupplierController
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^(010|011|012|015)[0-9]{8}$/'],
             'terms' => ['nullable', 'string', 'max:120'],
             'active' => ['nullable', 'boolean'],
         ]);
@@ -84,9 +84,21 @@ class SupplierController
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
             'method' => ['required', 'in:cash,bank,check,instapay'],
-            'ref' => ['nullable', 'string', 'max:120'],
+            'ref' => ['required', 'string', 'max:120'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $purchases = (float) ReceiptLine::query()
+            ->join('receipts', 'receipts.id', '=', 'receipt_lines.receipt_id')
+            ->where('receipts.supplier_id', $supplier->id)
+            ->sum(DB::raw('receipt_lines.accepted * receipt_lines.price'));
+        $paid = (float) SupplierPayment::where('supplier_id', $supplier->id)->sum('amount');
+        $balance = round($purchases - $paid, 2);
+        $override = $request->boolean('override', false);
+
+        if ((float) $data['amount'] > $balance && ! $override) {
+            return back()->withErrors(['payment' => "لا يمكن دفع أكثر من رصيد المورد (رصيده الحالي {$balance} جنيه) بدون تجاوز."])->withInput();
+        }
 
         try {
             $this->purchasing->paySupplier(
@@ -94,7 +106,7 @@ class SupplierController
                 $supplier->id,
                 (float) $data['amount'],
                 $data['method'],
-                $data['ref'] ?? null,
+                $data['ref'],
                 $data['note'] ?? null,
             );
         } catch (\RuntimeException $e) {

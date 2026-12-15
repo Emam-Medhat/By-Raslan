@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\DB;
 
 class ExpenseService
 {
+    /** أقصى مبلغ يُعتمد تلقائياً دون حاجة لموافقة (حتى للمالك). */
+    public const MAX_AUTO_APPROVE = 100000.00;
+
     public function __construct(private readonly AuditService $audit)
     {
     }
@@ -24,6 +27,10 @@ class ExpenseService
         $status = 'ok';
         $limit = $user->permissionLimit('acc.post');
         if ($limit !== null && $amount > $limit) {
+            $status = 'pending';
+        }
+        // سقف اعتماد تلقائي صارم: المبالغ الكبيرة تحتاج موافقة صريحة حتى للمالك.
+        if ($amount > self::MAX_AUTO_APPROVE) {
             $status = 'pending';
         }
 
@@ -54,9 +61,19 @@ class ExpenseService
             'at' => now(),
         ]);
 
-        $this->audit->log('expense.add', 'expenses', (string) $expense->id, null, ['amount' => $expense->amount]);
+        $this->audit->log('expense.add', 'expenses', (string) $expense->id, null, ['amount' => $expense->amount, 'status' => $status]);
 
         return $expense;
+    }
+
+    /** رصيد النقدية المتاح في موقع (مغلقات + وروديّة مفتوحة). */
+    private function availableCash(string $locationId): float
+    {
+        $closed = (float) Shift::where('location_id', $locationId)->where('status', 'closed')
+            ->sum(DB::raw('COALESCE(counted_cash,0) - COALESCE(expenses_total,0)'));
+        $open = (float) Shift::where('location_id', $locationId)->where('status', 'open')
+            ->sum(DB::raw('COALESCE(opening_cash,0) + COALESCE(counted_cash,0) - COALESCE(expenses_total,0)'));
+        return round($closed + $open, 2);
     }
 
     public function decide(User $user, Expense $expense, bool $approve, ?string $note): void
@@ -70,11 +87,23 @@ class ExpenseService
             throw new \RuntimeException('المبلغ أكبر من حد موافقتك');
         }
 
+        if ($approve) {
+            // فحص رصيد النقدية فقط عند السداد من خزنة الوردية، حيث يُ tracked الرصيد هناك.
+            if (($expense->paid_from ?? 'cash') === 'shift') {
+                $available = $this->availableCash($expense->location_id);
+                if ((float) $expense->amount > $available) {
+                    throw new \RuntimeException('رصيد النقدية في هذا الفرع غير كافٍ لتغطية المصروف');
+                }
+            }
+        }
+
         $expense->update([
             'status' => $approve ? 'ok' : 'rejected',
             'decided_by' => $user->id,
             'decided_at' => now(),
             'decision_note' => $note,
         ]);
+
+        $this->audit->log('expense.decide', 'expenses', (string) $expense->id, null, ['approve' => $approve, 'amount' => (float) $expense->amount]);
     }
 }

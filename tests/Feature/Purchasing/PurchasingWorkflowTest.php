@@ -22,7 +22,7 @@ class PurchasingWorkflowTest extends TestCase
         $owner = $this->owner();
         $supplier = Supplier::create(['name'=>'مورد','active'=>true]);
         $this->actingAs($owner)->post('/purchasing/suppliers/'.$supplier->id.'/pay', [
-            'amount'=>100,'method'=>'cash','note'=>'دفعة'
+            'amount'=>100,'method'=>'cash','note'=>'دفعة','ref'=>'REF-WF','override'=>'1',
         ])->assertRedirect();
         $this->assertDatabaseHas('supplier_payments',['supplier_id'=>$supplier->id,'amount'=>100.00]);
 

@@ -45,12 +45,12 @@ class PurchasingTest extends TestCase
         $this->assertSame('open', $po->status);
 
         // Seed an approved spec so receiving needs no override.
-        $this->actingAs($owner)->post("/purchasing/specs/{$item->id}", ['checks' => [], 'certs' => []])
+        $this->actingAs($owner)->post("/purchasing/specs/{$item->id}", ['checks' => ['فحص جودة'], 'certs' => []])
             ->assertSessionHasNoErrors();
 
         $this->actingAs($owner)->post("/purchasing/{$po->id}/receive", [
             'invoice_no' => 'INV-1',
-            'lines' => [1 => ['weighed' => 8, 'rejected' => 2, 'price' => 5]],
+            'lines' => [1 => ['weighed' => 8, 'rejected' => 2, 'price' => 5, 'checks' => [['t' => 'فحص جودة', 'ok' => true]], 'docs' => []]],
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(6.0, (float) StockMove::where('item_id', $item->id)->where('location_id', 'main')->sum('qty'));
@@ -65,7 +65,7 @@ class PurchasingTest extends TestCase
         $supplier = \App\Modules\Purchasing\Models\Supplier::firstOrFail();
 
         $this->actingAs($owner)->post("/purchasing/suppliers/{$supplier->id}/pay", [
-            'amount' => 50, 'method' => 'cash',
+            'amount' => 50, 'method' => 'cash', 'ref' => 'REF-PAY', 'override' => '1',
         ])->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('supplier_payments', ['supplier_id' => $supplier->id, 'amount' => 50]);

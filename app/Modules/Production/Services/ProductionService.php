@@ -119,6 +119,7 @@ class ProductionService
 
         if ($item->kind !== 'product') throw new \RuntimeException('ده ملصق مش لمنتج نهائي.');
         if ($weight <= 0) throw new \RuntimeException('وزن العلبة غير صحيح.');
+        if ($weight > 100) throw new \RuntimeException('وزن العلبة أكبر من الحد الأقصى المسموح (100 كجم).');
 
         return DB::transaction(function () use ($item, $weight, $scaleCode, $orderId, $by, $locationId) {
             if ($orderId) {

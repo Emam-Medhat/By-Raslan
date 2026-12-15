@@ -39,6 +39,7 @@ class StockController
             'item_id' => ['required', 'exists:items,id'],
             'location_id' => ['required', 'exists:locations,id'],
             'qty' => ['required', 'numeric'],
+            'override' => ['sometimes', 'boolean'],
             'note' => ['nullable', 'string', 'max:255'],
         ], [
             'item_id.required' => 'اختر الصنف.',
@@ -55,15 +56,27 @@ class StockController
             'note' => 'السبب',
         ]);
 
+        $qty = (float) $data['qty'];
+        $note = trim((string) ($data['note'] ?? ''));
+        $override = $request->boolean('override', false);
+
+        if ($qty < 0) {
+            $row = $this->stock->balance($data['location_id'])->where('item_id', $data['item_id'])->first();
+            $balance = $row ? (float) $row['qty'] : 0;
+            if ($balance + $qty < 0 && ! $override) {
+                return back()->withErrors(['qty' => "الرصيد المتاح لهذا الصنف في الموقع هو {$balance} فقط؛ لا يمكن خصم أكثر من المتاح بدون تجاوز."])->withInput();
+            }
+        }
+
         $this->stock->adjust(
             (int) $data['item_id'],
             $data['location_id'],
-            (float) $data['qty'],
-            $data['note'] ?? null,
+            $qty,
+            $note,
             auth()->id(),
         );
 
-        try { app(\App\Modules\Audit\Services\AuditService::class)->log('stock.adjust', 'stock_moves', (string) $data["item_id"], null, ['location_id' => $data['location_id'], 'qty' => (float) $data['qty']]); } catch (\Throwable $e) {}
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('stock.adjust', 'stock_moves', (string) $data["item_id"], null, ['location_id' => $data['location_id'], 'qty' => $qty, 'override' => $override, 'note' => $note]); } catch (\Throwable $e) {}
         return back()->with('status', 'تم تسجيل التسوية');
     }
 

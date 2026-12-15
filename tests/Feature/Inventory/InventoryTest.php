@@ -34,6 +34,7 @@ class InventoryTest extends TestCase
             'location_id' => 'main',
             'qty' => '-5',
             'note' => 'تالف',
+            'override' => '1',
         ])->assertRedirect();
 
         $this->assertDatabaseHas('stock_moves', [

@@ -39,10 +39,21 @@
 
     @if(in_array($reservation->status,['pending','confirmed']))
     <div class="flex gap-2 flex-wrap">
-        <form method="POST" action="{{ route('reservations.confirm',$reservation) }}">@csrf<button class="ds-btn ds-btn-secondary">تأكيد</button></form>
-        <form method="POST" action="{{ route('reservations.convert',$reservation) }}" onsubmit="return confirm('تحويل الحجز إلى أوردر؟')">@csrf<button class="ds-btn ds-btn-primary">تحويل لأوردر</button></form>
-        <form method="POST" action="{{ route('reservations.cancel',$reservation) }}" onsubmit="return confirm('إلغاء الحجز؟')">@csrf<button class="ds-btn ds-btn-danger">إلغاء</button></form>
+        <form method="POST" action="{{ route('reservations.confirm',$reservation) }}">
+            @csrf
+            <button class="ds-btn ds-btn-secondary" onclick="this.disabled=true; this.innerText='جارٍ التأكيد...';">تأكيد</button>
+        </form>
+        <form method="POST" action="{{ route('reservations.convert',$reservation) }}" onsubmit="return confirm('تحويل الحجز إلى أوردر؟')">
+            @csrf
+            <button class="ds-btn ds-btn-primary" onclick="this.disabled=true; this.innerText='جارٍ التحويل...';">تحويل لأوردر</button>
+        </form>
+        <form method="POST" action="{{ route('reservations.cancel',$reservation) }}" onsubmit="return confirm('إلغاء الحجز؟')">
+            @csrf
+            <button class="ds-btn ds-btn-danger" onclick="this.disabled=true; this.innerText='جارٍ الإلغاء...';">إلغاء</button>
+        </form>
     </div>
+    @elseif(in_array($reservation->status,['converted','cancelled']))
+    <div class="text-xs text-slate-400 mt-3">لا توجد إجراءات متاحة على هذه الحالة.</div>
     @endif
 </div>
 @endsection

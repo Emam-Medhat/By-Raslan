@@ -278,11 +278,26 @@ class StatisticsController
             ->map(fn($r) => ['name' => $r->name, 'qty' => round($r->total_qty, 2), 'sales' => round($r->total_sales, 2), 'orders' => $r->orders])
             ->values();
 
-        // Top customers - disabled as Sale model doesn't have customer_id
-        $topCustomers = collect();
+        // Top customers
+        $topCustomers = (clone $salesBase)
+            ->join('customers', 'sales.customer_id', '=', 'customers.id')
+            ->selectRaw('customers.id, customers.name, COUNT(*) as orders, SUM(sales.total) as total_sales')
+            ->groupBy('customers.id', 'customers.name')
+            ->orderByDesc('total_sales')
+            ->limit(10)
+            ->get()
+            ->map(fn($r) => ['name' => $r->name, 'orders' => $r->orders, 'sales' => round($r->total_sales, 2)])
+            ->values();
 
-        // Payment methods - disabled as Sale model doesn't have payment_method
-        $paymentMethods = collect();
+        // Payment methods
+        $paymentMethods = (clone $salesBase)
+            ->selectRaw('pay_method, COUNT(*) as invoices, SUM(sales.total) as total')
+            ->whereNotNull('pay_method')
+            ->groupBy('pay_method')
+            ->orderByDesc('total')
+            ->get()
+            ->map(fn($r) => ['method' => $r->pay_method, 'invoices' => $r->invoices, 'total' => round($r->total, 2)])
+            ->values();
 
         // Hourly distribution
         $hourly = (clone $salesBase)
@@ -516,7 +531,7 @@ class StatisticsController
     private function getProductionAnalytics($prodBase, Carbon $from, Carbon $to, ?string $locationId): array
     {
         $total = (int) (clone $prodBase)->count();
-        $completed = (int) (clone $prodBase)->where('status', 'completed')->count();
+        $completed = (int) (clone $prodBase)->where('status', 'done')->count();
         $running = (int) (clone $prodBase)->where('status', 'running')->count();
         $planned = (int) (clone $prodBase)->where('status', 'planned')->count();
         $cancelled = (int) (clone $prodBase)->where('status', 'cancelled')->count();
@@ -682,15 +697,19 @@ class StatisticsController
             ->count();
 
         // Top suppliers by PO value
+        $paymentsSub = SupplierPayment::query()
+            ->selectRaw('supplier_id, SUM(amount) as total_paid')
+            ->whereBetween('created_at', [$from, $to])
+            ->groupBy('supplier_id');
+
         $topSuppliers = (clone $poBase)
             ->join('suppliers', 'purchase_orders.supplier_id', '=', 'suppliers.id')
             ->join('po_lines', 'purchase_orders.id', '=', 'po_lines.po_id')
-            ->selectRaw('suppliers.id, suppliers.name, COUNT(DISTINCT purchase_orders.id) as orders, COALESCE(SUM(po_lines.qty * po_lines.price),0) as total_po, SUM(supplier_payments.amount) as total_paid')
-            ->leftJoin('supplier_payments', function($join) use ($from, $to) {
-                $join->on('suppliers.id', '=', 'supplier_payments.supplier_id')
-                    ->whereBetween('supplier_payments.created_at', [$from, $to]);
+            ->selectRaw('suppliers.id, suppliers.name, COUNT(DISTINCT purchase_orders.id) as orders, COALESCE(SUM(po_lines.qty * po_lines.price),0) as total_po')
+            ->leftJoinSub($paymentsSub, 'payments', function ($join) {
+                $join->on('suppliers.id', '=', 'payments.supplier_id');
             })
-            ->groupBy('suppliers.id', 'suppliers.name')
+            ->groupBy('suppliers.id', 'suppliers.name', 'payments.total_paid')
             ->orderByDesc('total_po')
             ->limit(10)
             ->get()
@@ -698,8 +717,8 @@ class StatisticsController
                 'name' => $r->name,
                 'orders' => $r->orders,
                 'total_po' => round($r->total_po, 2),
-                'total_paid' => round($r->total_paid ?? 0, 2),
-                'balance' => round(($r->total_po ?? 0) - ($r->total_paid ?? 0), 2),
+                'total_paid' => round((float) ($r->total_paid ?? 0), 2),
+                'balance' => round(($r->total_po ?? 0) - (float) ($r->total_paid ?? 0), 2),
             ])
             ->values();
 
@@ -792,8 +811,18 @@ class StatisticsController
 
     private function getCategoriesAnalytics(Carbon $from, Carbon $to, ?string $locationId): array
     {
-        // Sales by category - disabled as categories table doesn't exist
-        $salesByCategory = collect();
+        // Sales by category (item kind)
+        $salesByCategory = (clone Sale::query()->whereBetween('at', [$from, $to]))
+            ->join('sale_lines', 'sales.id', '=', 'sale_lines.sale_id')
+            ->join('items', 'sale_lines.item_id', '=', 'items.id')
+            ->when($locationId, fn($q) => $q->where('sales.location_id', $locationId))
+            ->selectRaw('items.kind as category, COUNT(DISTINCT sales.id) as orders, SUM(sale_lines.total) as total')
+            ->groupBy('items.kind')
+            ->orderByDesc('total')
+            ->limit(15)
+            ->get()
+            ->map(fn($r) => ['category' => $r->category ?? 'غير مصنف', 'total' => round($r->total, 2), 'count' => $r->orders])
+            ->values();
 
         // Expenses by category
         $expensesByCategory = Expense::query()

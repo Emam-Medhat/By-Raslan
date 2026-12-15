@@ -85,11 +85,21 @@ class ReturnService
                 SalesReturnLine::create(array_intersect_key($linePayload, array_flip($lineCols)));
                 $sub += (float) $line->total;
             }
-            $updates = ['subtotal' => round($sub, 2), 'total' => round($sub, 2)];
+            $sub = round($sub, 2);
+
+            // الاسترداد يتناسب مع المبلغ المدفوع فعلياً (بعد الخصم)، لا الإجمالى قبل الخصم.
+            $saleSubtotal = (float) ($sale->subtotal ?? 0);
+            $salePaid = (float) ($sale->paid_cash ?? 0) + (float) ($sale->paid_card ?? 0) - (float) ($sale->change ?? 0);
+            if ($salePaid <= 0) {
+                $salePaid = (float) ($sale->total ?? 0);
+            }
+            $refund = $saleSubtotal > 0 ? round(($sub / $saleSubtotal) * $salePaid, 2) : $sub;
+
+            $updates = ['subtotal' => $sub, 'total' => $sub];
             $cols = Schema::getColumnListing('sales_returns');
             if (in_array('refund_amount', $cols, true)) {
                 $method = $return->refund_method ?? 'cash';
-                $updates['refund_amount'] = $method === 'none' ? 0.0 : round($sub, 2);
+                $updates['refund_amount'] = $method === 'none' ? 0.0 : $refund;
             }
             $return->update(array_intersect_key($updates, array_flip($cols)));
             return $return->fresh(['lines']);

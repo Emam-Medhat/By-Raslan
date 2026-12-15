@@ -71,6 +71,10 @@ class SpecController
             'min_shelf_days' => isset($data['min_shelf_days']) && $data['min_shelf_days'] !== '' ? (int) $data['min_shelf_days'] : null,
         ], fn ($v) => $v !== null && $v !== []);
 
+        if ($snapshot === []) {
+            return back()->withErrors(['checks' => 'لازم تحدد معيارًا واحدًا على الأقل (فحص أو شهادة أو درجة حرارة أو حد أدنى للصلاحية).'])->withInput();
+        }
+
         $this->specs->saveVersion($item->id, $snapshot, $request->user()->id);
 
         return back()->with('status', 'تم حفظ نسخة المواصفة واعتمادها');

@@ -29,7 +29,7 @@
     ];
     $total = $locations->count();
     $active = $locations->where('active', true)->count();
-    $branches = $locations->where('type', 'shop')->count();
+    $branches = $locations->whereIn('type', ['shop', 'dark'])->count();
 @endphp
 
 <div class="space-y-5" x-data="locationPage()" @open-location-create.window="openCreate()">

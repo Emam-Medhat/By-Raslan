@@ -95,8 +95,8 @@
                 @forelse ($transfers as $transfer)
                     <tr>
                         <td class="font-semibold">#{{ $transfer->no }}</td>
-                        <td>{{ $transfer->from_loc }}</td>
-                        <td>{{ $transfer->to_loc }}</td>
+                        <td>{{ $transfer->fromLocation?->name ?? $transfer->from_loc }}</td>
+                        <td>{{ $transfer->toLocation?->name ?? $transfer->to_loc }}</td>
                         <td class="num">{{ $transfer->boxes_count }}</td>
                         <td>
                             <span class="ds-badge {{ $transfer->status === 'received' ? 'ds-badge-success' : 'ds-badge-warning' }}">

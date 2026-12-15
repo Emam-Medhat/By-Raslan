@@ -4,9 +4,11 @@ namespace App\Modules\Catalog\Http\Controllers;
 
 use App\Modules\Catalog\Models\Family;
 use App\Modules\Catalog\Models\Item;
+use App\Modules\Catalog\Models\ItemBarcode;
 use App\Modules\Catalog\Services\ItemService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -50,7 +52,10 @@ class ItemController
     {
         $request->validate($this->rules(), $this->messages(), $this->attributes());
 
-        $this->items->create($this->payload($request), $this->barcodes($request));
+        $barcodes = $this->barcodes($request);
+        $this->assertUniqueBarcodes($barcodes);
+
+        $this->items->create($this->payload($request), $barcodes);
 
         return redirect()->route('items.index')->with('status', 'تمت إضافة الصنف');
     }
@@ -59,7 +64,10 @@ class ItemController
     {
         $request->validate($this->rules(), $this->messages(), $this->attributes());
 
-        $this->items->update($item, $this->payload($request), $this->barcodes($request));
+        $barcodes = $this->barcodes($request);
+        $this->assertUniqueBarcodes($barcodes, (int) $item->id);
+
+        $this->items->update($item, $this->payload($request), $barcodes);
 
         return redirect()->route('items.index')->with('status', 'تم تحديث الصنف');
     }
@@ -75,9 +83,10 @@ class ItemController
             'unit' => ['required', 'string', 'max:20'],
             'sold_by' => ['nullable', 'string', 'in:weight,piece'],
             'scale_plu' => ['nullable', 'string', 'regex:/^\d{1,6}$/'],
-            'shelf_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'shelf_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'tags' => ['nullable', 'string', 'max:500'],
             'barcodes' => ['nullable', 'string', 'max:1000'],
+            'barcodes.*' => ['nullable', 'string'],
             'active' => ['sometimes', 'boolean'],
         ];
     }
@@ -96,9 +105,11 @@ class ItemController
             'unit.max' => 'الوحدة أطول من المسموح (20 حرف).',
             'sold_by.in' => 'طريقة البيع غير صحيحة.',
             'scale_plu.regex' => 'كود الميزان لازم يكون من رقم إلى 6 أرقام، من غير حروف أو رموز.',
+            'shelf_days.required_if' => 'لصنف يباع بالوزن، مدة الصلاحية مطلوبة.',
             'shelf_days.integer' => 'مدة الصلاحية لازم تكون رقم أيام.',
-            'shelf_days.min' => 'مدة الصلاحية لازم تكون صفر أو أكثر.',
+            'shelf_days.min' => 'مدة الصلاحية لازم تكون يوم واحد أو أكثر.',
             'barcodes.max' => 'الباركود طويل جداً (الحد 1000 حرف).',
+            'barcodes.unique' => 'الباركود :value مسجل بالفعل لصنف آخر؛ لازم يكون كل باركود لصنف واحد فقط.',
             'active.boolean' => 'قيمة «مفعّل» غير صحيحة.',
         ];
     }
@@ -129,9 +140,16 @@ class ItemController
             'arm' => ['nullable', 'string', 'in:rostos,market,oricci'],
             'tag' => ['nullable', 'string', 'max:60'],
         ]);
-        Family::firstOrCreate(['name' => $data['name']], [
+
+        $exists = Family::where('name', trim($data['name']))
+            ->where('arm', $data['arm'] ?? null)
+            ->exists();
+        if ($exists) {
+            return back()->withErrors(['name' => "العائلة «{$data['name']}» موجودة بالفعل لهذه الذراع؛ اسم العائلة لازم يكون فريد لكل ذراع."])->withInput();
+        }
+
+        Family::firstOrCreate(['name' => $data['name'], 'arm' => $data['arm'] ?? null], [
             'parent_id' => ! empty($data['parent_id']) ? $data['parent_id'] : null,
-            'arm' => ! empty($data['arm']) ? $data['arm'] : null,
             'tag' => ! empty($data['tag']) ? ltrim(trim((string) $data['tag']), '#') : null,
         ]);
 
@@ -167,6 +185,16 @@ class ItemController
         if ($parentId && in_array($parentId, $descendants, true)) {
             throw ValidationException::withMessages([
                 'parent_id' => 'اختيار الأب سيؤدي إلى علاقة دائرية بين العائلات.',
+            ]);
+        }
+
+        $dup = Family::where('name', trim($data['name']))
+            ->where('arm', $data['arm'] ?? null)
+            ->whereKeyNot($family->id)
+            ->exists();
+        if ($dup) {
+            throw ValidationException::withMessages([
+                'name' => "العائلة «{$data['name']}» موجودة بالفعل لهذه الذراع؛ اسم العائلة لازم يكون فريد لكل ذراع.",
             ]);
         }
 
@@ -224,5 +252,26 @@ class ItemController
         $raw = (string) $request->input('barcodes', '');
 
         return preg_split('/[\s,،|]+/u', $raw, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
+
+    /** Validate that every barcode is unique in item_barcodes (optionally excluding an item). */
+    private function assertUniqueBarcodes(array $barcodes, ?int $exceptItemId = null): void
+    {
+        $barcodes = array_unique(array_filter(array_map('trim', $barcodes)));
+        if ($barcodes === []) return;
+
+        $query = ItemBarcode::query()->whereIn('code', $barcodes);
+        if ($exceptItemId) {
+            $query->where('item_id', '!=', $exceptItemId);
+        }
+        $taken = $query->pluck('code')->all();
+
+        foreach ($taken as $code) {
+            Validator::make([], [])->after(function () use ($code) {
+                throw ValidationException::withMessages([
+                    'barcodes' => "الباركود {$code} مسجل بالفعل لصنف آخر؛ لازم يكون كل باركود لصنف واحد فقط.",
+                ]);
+            })->validate();
+        }
     }
 }

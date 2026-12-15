@@ -45,12 +45,15 @@ class ExpenseController
         ]);
 
         try {
-            $this->expenses->add($request->user(), $data);
+            $expense = $this->expenses->add($request->user(), $data);
         } catch (\RuntimeException $e) {
             return back()->withErrors(['expense' => $e->getMessage()]);
         }
 
-        return back()->with('status', 'تم تسجيل المصروف');
+        $msg = $expense->status === 'pending'
+            ? 'تم تسجيل المصروف وهو في انتظار الاعتماد (المبلغ أكبر من السقف التلقائي).'
+            : 'تم تسجيل المصروف واعتماده.';
+        return back()->with('status', $msg);
     }
 
     public function decide(Request $request, Expense $expense): RedirectResponse

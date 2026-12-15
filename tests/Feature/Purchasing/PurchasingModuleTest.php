@@ -37,7 +37,7 @@ class PurchasingModuleTest extends TestCase
     {
         $owner = $this->owner();
         $this->actingAs($owner)->post('/purchasing/suppliers', [])->assertSessionHasErrors(['name']);
-        $this->actingAs($owner)->post('/purchasing/suppliers', ['name'=>'مورد أ','phone'=>'010'])->assertRedirect();
+        $this->actingAs($owner)->post('/purchasing/suppliers', ['name'=>'مورد أ','phone'=>'01099988777'])->assertRedirect();
         $s = Supplier::where('name','مورد أ')->firstOrFail();
         $this->assertDatabaseHas('suppliers',['id'=>$s->id,'active'=>true]);
         $this->actingAs($owner)->post('/purchasing/suppliers/'.$s->id.'/toggle')->assertRedirect();

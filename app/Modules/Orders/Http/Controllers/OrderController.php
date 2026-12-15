@@ -83,8 +83,16 @@ class OrderController
             'driver' => ['nullable', 'string', 'max:120'],
             'driver_id' => ['nullable', 'integer', 'exists:drivers,id'],
             'reason' => ['nullable', 'string', 'max:255'],
+            'confirm' => ['nullable', 'boolean'],
         ]);
-        if ($data['status'] === 'cancelled') abort_unless($request->user()->hasPermission('orders.cancel'), 403, 'الإلغاء محتاج صلاحية');
+        if ($data['status'] === 'cancelled') {
+            abort_unless($request->user()->hasPermission('orders.cancel'), 403, 'الإلغاء محتاج صلاحية');
+            if (empty($data['reason'])) {
+                return back()->withErrors(['reason' => 'اكتب سبب الإلغاء قبل تأكيده.'])->withInput();
+            }
+        } else {
+            abort_unless($request->user()->hasPermission('orders.handle'), 403, 'لا تملك صلاحية تعديل الطلب');
+        }
         try {
             $this->orders->setStatus($order, $data['status'], $data['driver'] ?? null, $data['reason'] ?? null, $request->user()->id, isset($data['driver_id']) ? (int) $data['driver_id'] : null);
         } catch (\RuntimeException $e) {

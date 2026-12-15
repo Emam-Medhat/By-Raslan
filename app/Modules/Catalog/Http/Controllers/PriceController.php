@@ -19,7 +19,7 @@ class PriceController
     public function index(): View
     {
         $items = Item::orderBy('name')->get();
-        $locations = Location::orderBy('name')->get();
+        $locations = Location::whereIn('type', ['shop', 'dark'])->orderBy('name')->get();
         $prices = Price::with('item')->orderByDesc('id')->take(50)->get();
 
         return view('prices.index', compact('items', 'locations', 'prices'));

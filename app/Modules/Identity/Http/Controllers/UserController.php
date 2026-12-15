@@ -62,6 +62,7 @@ class UserController
                 'email' => $data['email'] ?? null,
                 'password' => Hash::make($data['password']),
                 'active' => $request->boolean('active', true),
+                'home_location_id' => $data['home_location_id'] ?? null,
             ]);
 
             $user->roles()->sync(! empty($data['role_id']) ? [(int) $data['role_id']] : []);
@@ -90,6 +91,7 @@ class UserController
             $user->phone = preg_replace('/\D+/', '', (string) $data['phone']);
             $user->email = $data['email'] ?? null;
             $user->active = $request->boolean('active', false);
+            $user->home_location_id = $data['home_location_id'] ?? null;
             if (! empty($data['password'])) {
                 $user->password = Hash::make($data['password']);
             }
@@ -110,6 +112,7 @@ class UserController
     public function toggle(Request $request, User $user): RedirectResponse
     {
         abort_if($user->isOwner(), 403, 'لا يمكن تعطيل حساب المالك');
+        abort_if($user->id === $request->user()->id, 403, 'لا يمكنك تعطيل حسابك بنفسك');
         $user->update(['active' => ! $user->active]);
 
         try { app(\App\Modules\Audit\Services\AuditService::class)->log('user.toggle', 'users', (string) $user->id, null, ['active' => $user->active]); } catch (\Throwable $e) {}

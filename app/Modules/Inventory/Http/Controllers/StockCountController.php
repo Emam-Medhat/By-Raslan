@@ -98,6 +98,11 @@ class StockCountController
             return back()->withErrors(['count' => 'الجرد معتمد بالفعل']);
         }
 
+        $itemCount = $stockCount->items()->count();
+        if ($itemCount === 0) {
+            return back()->withErrors(['count' => 'لا يمكن اعتماد جرد بدون أي أصناف؛ أضف صنفًا واحدًا على الأقل.']);
+        }
+
         $this->stockCount->approve($stockCount, auth()->id());
 
         return back()->with('status', 'تم اعتماد الجرد وتسجيل التسويات');
