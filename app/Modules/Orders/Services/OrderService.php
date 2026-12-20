@@ -336,11 +336,11 @@ class OrderService
             $order->update($payload);
             return;
         }
-        if ($status === 'ready' && in_array($order->status, ['accepted', 'preparing'], true)) {
+        if ($status === 'ready' && $order->status === 'preparing') {
             $order->update(['status' => 'ready', 'ready_at' => now()]);
             return;
         }
-        if ($status === 'out' && in_array($order->status, ['ready', 'preparing', 'accepted'], true)) {
+        if ($status === 'out' && $order->status === 'ready') {
             [$resolvedDriverId, $resolvedDriver] = $this->resolveDriver($driverId, $driver, $order->location_id);
             if (! $resolvedDriver) throw new \RuntimeException('اختار الطيار قبل خروج الطلب');
             $payload = ['status' => 'out', 'driver' => $resolvedDriver, 'out_at' => now(), 'handled_by' => $userId];

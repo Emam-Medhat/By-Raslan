@@ -123,7 +123,7 @@ class OrderParityTest extends TestCase
 
         $this->assertDatabaseHas('customer_addresses', [
             'customer_id' => $order->customer_id,
-            'address' => 'شارع episodio',
+            'address' => 'شارع эпизود',
             'location_id' => 'roushdy',
         ]);
     }
@@ -268,6 +268,8 @@ class OrderParityTest extends TestCase
 
         // Scan to preparing, then ready, then out
         $this->actingAs($user)->post(route('orders.status', $order), ['status' => 'ready'])->assertSessionHasErrors('order');
+        // Add an order line so scanning can match an item
+        OnlineOrderLine::create(['order_id' => $order->id, 'line' => 1, 'item_id' => $item->id, 'qty' => 2, 'unit_price' => 100, 'prepared' => 0]);
         // Need a box to scan - create one matching the order line's item
         $lineItemId = $order->fresh()->lines->first()->item_id;
         $box = Box::create(['item_id' => $lineItemId, 'location_id' => 'roushdy', 'weight' => 2, 'remaining' => 2, 'status' => 'stock', 'sn' => random_int(100000, 999999)]);
@@ -347,12 +349,13 @@ class OrderParityTest extends TestCase
         $item = Item::create(['name' => 'صنف معدل', 'kind' => 'product', 'unit' => 'كجم', 'active' => true, 'sold_by' => 'weight']);
         Price::create(['item_id' => $item->id, 'location_id' => 'roushdy', 'channel' => 'app', 'price' => 100]);
 
-        // Place 5 orders successfully
+        // Place 5 orders successfully (mark each delivered so active-orders cap doesn't block)
         for ($i = 1; $i <= 5; $i++) {
-            $this->postJson('/api/orders', [
+            $resp = $this->postJson('/api/orders', [
                 'phone' => $phone, 'name' => 'ع' . $i, 'address' => 'ع' . $i,
                 'location_id' => 'roushdy', 'lines' => [['item_id' => $item->id, 'qty' => 3]],
             ])->assertOk()->assertJsonPath('ok', true);
+            OnlineOrder::where('token', $resp->json('order.token'))->update(['status' => 'delivered']);
         }
 
         // 6th order should be rate limited

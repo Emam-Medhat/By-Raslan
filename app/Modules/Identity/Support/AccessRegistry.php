@@ -171,7 +171,7 @@ class AccessRegistry
             'nav.transfers' => ['stock.view', 'stock.edit'],
             'nav.stock_counts' => ['stock.view', 'stock.adjust'],
             'nav.boxes' => ['stock.view'],
-            'nav.dispose' => ['stock.adjust'],
+            'nav.dispose' => ['stock.view', 'stock.adjust', 'stock.waste', 'stock.donate'],
             'nav.purchasing' => ['purchase.edit', 'stock.view'],
             'nav.suppliers' => ['purchase.edit', 'acc.pay'],
             'nav.purchase_returns' => ['purchase.edit', 'acc.view'],

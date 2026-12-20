@@ -63,7 +63,7 @@ class TransferDeepWorkflowTest extends TestCase
         // invalid payload
         $this->actingAs($owner)->post('/transfers', [])->assertSessionHasErrors(['from_loc','to_loc','boxes']);
         // same source/destination
-        $this->actingAs($owner)->post('/transfers', ['from_loc'=>'factory','to_loc'=>'factory','boxes'=>(string)$box->sn])->assertSessionHasErrors('boxes');
+        $this->actingAs($owner)->post('/transfers', ['from_loc'=>'factory','to_loc'=>'factory','boxes'=>(string)$box->sn])->assertSessionHasErrors('to_loc');
         $this->assertSame('stock', $box->fresh()->status);
         $this->assertSame(0, Transfer::count());
     }

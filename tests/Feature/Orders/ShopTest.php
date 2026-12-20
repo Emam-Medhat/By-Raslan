@@ -22,7 +22,8 @@ class ShopTest extends TestCase
 
     public function test_public_shop_page_loads(): void
     {
-        $this->get('/shop')->assertOk()->assertSee('اطلب أونلاين');
+        $this->get('/shop')->assertRedirect();
+        $this->get(route('public.order'))->assertOk()->assertSee('اطلب أونلاين');
     }
 
     public function test_track_page_loads_for_placed_order(): void
