@@ -3,6 +3,7 @@
 namespace App\Modules\Organization\Http\Controllers;
 
 use App\Modules\Organization\Models\Location;
+use App\Modules\Audit\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -35,6 +36,8 @@ class LocationController
             'active' => true,
         ]);
 
+        try { app(AuditService::class)->log('location.create', 'locations', $validated['id'], null, ['name' => $validated['name'], 'type' => $validated['type']]); } catch (\Throwable $e) {}
+
         return redirect()->route('locations.index')->with('status', 'تمت إضافة الموقع');
     }
 
@@ -56,12 +59,16 @@ class LocationController
 
         $location->update($validated);
 
+        try { app(AuditService::class)->log('location.update', 'locations', (string) $location->id, null, ['name' => $location->name, 'type' => $location->type]); } catch (\Throwable $e) {}
+
         return redirect()->route('locations.index')->with('status', 'تم تحديث الموقع');
     }
 
     public function toggle(Location $location): RedirectResponse
     {
         $location->update(['active' => ! $location->active]);
+
+        try { app(AuditService::class)->log('location.toggle', 'locations', (string) $location->id, null, ['active' => $location->active]); } catch (\Throwable $e) {}
 
         return back()->with('status', $location->active ? 'تم التفعيل' : 'تم التعطيل');
     }

@@ -222,65 +222,16 @@
 
                             <div class="grid gap-3 sm:grid-cols-2">
                                 <div><label class="ds-label">اسم العميل (اختياري)</label><input x-model="customerName" class="ds-input h-11" placeholder="اسم العميل"></div>
-                                <div><label class="ds-label">هاتف العميل</label><input x-model="customerPhone" class="ds-input h-11" dir="ltr" placeholder="01..."></div>
-                            </div>
-
-                            <div class="grid gap-3 sm:grid-cols-2">
-                                <div>
-                                    <label class="ds-label">الخصم</label>
-                                    <div class="relative">
-                                        <input x-model.number="discount" type="number" step="0.01" min="0" class="ds-input h-11 pl-14 font-semibold num" placeholder="0.00">
-                                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">ج.م</span>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label class="ds-label">خدمة التوصيل</label>
-                                    <div class="relative">
-                                        <input x-model.number="deliveryFee" type="number" step="0.01" min="0" class="ds-input h-11 pl-14 font-semibold num" placeholder="0.00">
-                                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">ج.م</span>
+                                <div class="flex flex-col gap-1">
+                                    <label class="ds-label">هاتف العميل</label>
+                                    <div class="flex gap-1">
+                                        <input x-model="customerPhone" class="ds-input h-11 flex-1" dir="ltr" placeholder="01...">
+                                        <button type="button" @click="findCustomer()" class="ds-btn ds-btn-secondary px-3">بحث</button>
                                     </div>
                                 </div>
                             </div>
-                            <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" x-model="delivery" class="rounded"> طلب توصيل</label>
-                            <div x-show="delivery">
-                                <label class="ds-label">الطيار</label>
-                                <select x-model="driverId" class="ds-input h-11">
-                                    <option value="">— اختر الطيار —</option>
-                                    @foreach(($drivers ?? []) as $d)
-                                        <option value="{{ $d->id }}">{{ $d->name }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
 
-                            <div>
-                                <label class="ds-label">العميل (اختياري — بحث برقم الموبايل)</label>
-                                <div class="flex gap-2">
-                                    <input x-model="customerPhone" type="text" class="ds-input h-11 flex-1" placeholder="01xxxxxxxxx" dir="ltr">
-                                    <button type="button" @click="findCustomer()" class="ds-btn ds-btn-secondary px-3 h-11">بحث</button>
-                                </div>
-                                <div x-show="customerName" class="mt-1 text-xs font-semibold text-emerald-600" x-text="'العميل: ' + customerName"></div>
-                            </div>
-
-                            <div>
-                                <label class="ds-label">رسوم التوصيل (0 = بيع مباشر بدون توصيل)</label>
-                                <div class="relative">
-                                    <input x-model.number="deliveryFee" type="number" step="0.01" min="0" class="ds-input h-11 pl-14 font-semibold num" placeholder="0.00">
-                                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">ج.م</span>
-                                </div>
-                            </div>
-
-                            <div>
-                                <label class="ds-label">الطيار (إجباري لو فيه رسوم توصيل)</label>
-                                <select x-model="driverId" class="ds-input h-11">
-                                    <option value="">— بدون طيار —</option>
-                                    @foreach ($drivers as $driver)
-                                        <option value="{{ $driver->id }}">{{ $driver->name }}</option>
-                                    @endforeach
-                                </select>
-                                @if ($drivers->isEmpty())
-                                    <p class="mt-1 text-[11px] text-amber-600">لا يوجد طيارين مربوطين بالفرع ده — أضف طيار من صفحة الطيارين.</p>
-                                @endif
-                            </div>
+                            <div x-show="customerName" class="mt-2 text-xs font-semibold text-emerald-600" x-text="'العميل المسجل: ' + customerName"></div>
 
                             <div class="border-t border-slate-100 pt-4 space-y-3">
                                 <div>
@@ -646,7 +597,7 @@
                 if (this.paid < this.total) { this.error = 'المدفوع أقل من الإجمالي'; return; }
                 this.busy = true; this.error = '';
                 const lines = this.cart.map(l => l.box_sn ? { box_sn: l.box_sn } : { item_id: l.item_id, qty: Number(l.qty) });
-                const key = (crypto.randomUUID) ? crypto.randomUUID() : (String(Date.now()) + Math.random().toString(16).slice(2));
+                const key = (crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) { const r = Math.random() * 16 | 0; const v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); });
                 const payload = {
                     discount: Number(this.discount)||0,
                     cash: Number(this.cash)||0,
@@ -659,11 +610,26 @@
                     delivery: !!this.delivery,
                 };
                 try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 15000);
                     const res = await fetch('{{ route('pos.sale') }}', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
                         body: JSON.stringify({ shift_id: this.shift.id, lines, ...payload, idempotency_key: key }),
+                        signal: controller.signal,
                     });
+                    clearTimeout(timeoutId);
+
+                    if (res.status === 419) {
+                        this.error = 'انتهت الجلسة، يرجى إعادة تحميل الصفحة والمحاولة مرة أخرى';
+                        return;
+                    }
+                    if (!res.ok) {
+                        let msg = 'تعذر إتمام البيع';
+                        try { const err = await res.json(); msg = err.error || msg; } catch (e) {}
+                        this.error = msg;
+                        return;
+                    }
                     const data = await res.json();
                     if (!data.ok) { this.error = data.error || 'تعذر إتمام البيع'; return; }
                     this.rec = {
@@ -681,7 +647,10 @@
                     };
                     this.cart = []; this.discount = 0; this.deliveryFee = 0; this.delivery=false; this.driverId=''; this.customerName=''; this.customerPhone=''; this.payMethod='cash'; this.cash = 0; this.card = 0; this.code = ''; this.searchResults = [];
                     this.$nextTick(() => { window.print(); this.$refs.scanInput?.focus(); });
-                } catch (e) { this.error = 'تعذر الاتصال بالخادم'; }
+                } catch (e) {
+                    if (e.name === 'AbortError') { this.error = 'انتهت مهلة الخادم، حاول مرة أخرى'; }
+                    else { this.error = 'تعذر الاتصال بالخادم'; }
+                }
                 finally { this.busy = false; }
             },
         };

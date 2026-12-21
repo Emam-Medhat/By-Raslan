@@ -7,6 +7,7 @@ use App\Modules\Orders\Models\DeliveryArea;
 use App\Modules\Orders\Models\Reservation;
 use App\Modules\Orders\Services\ReservationService;
 use App\Modules\Organization\Models\Location;
+use App\Modules\Audit\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -85,6 +86,7 @@ class ReservationController
         } catch (\RuntimeException $e) {
             return back()->withErrors(['reservation' => $e->getMessage()]);
         }
+        try { app(AuditService::class)->log('reservation.confirm', 'reservations', (string) $reservation->id, null, ['no' => $reservation->no, 'status' => 'confirmed']); } catch (\Throwable $e) {}
         return back()->with('status', 'تم تأكيد الحجز.');
     }
 
@@ -95,6 +97,7 @@ class ReservationController
         } catch (\RuntimeException $e) {
             return back()->withErrors(['reservation' => $e->getMessage()]);
         }
+        try { app(AuditService::class)->log('reservation.convert', 'reservations', (string) $reservation->id, null, ['no' => $reservation->no, 'order_no' => $order->no]); } catch (\Throwable $e) {}
         return redirect()->route('orders.show', $order)->with('status', 'تم تحويل الحجز إلى أوردر #' . $order->no . '.');
     }
 
@@ -105,6 +108,7 @@ class ReservationController
         } catch (\RuntimeException $e) {
             return back()->withErrors(['reservation' => $e->getMessage()]);
         }
+        try { app(AuditService::class)->log('reservation.cancel', 'reservations', (string) $reservation->id, null, ['no' => $reservation->no, 'status' => 'cancelled']); } catch (\Throwable $e) {}
         return back()->with('status', 'تم إلغاء الحجز.');
     }
 

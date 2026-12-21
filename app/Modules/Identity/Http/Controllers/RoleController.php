@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Http\Controllers;
 
 use App\Modules\Identity\Models\Permission;
 use App\Modules\Identity\Models\Role;
+use App\Modules\Audit\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -82,6 +83,11 @@ class RoleController
 
     public function destroy(Role $role): RedirectResponse
     {
+        // حماية أدوار النظام
+        if (in_array($role->slug, ['owner', 'admin', 'superadmin'], true)) {
+            return back()->withErrors(['role' => 'لا يمكن حذف أدوار النظام الأساسية.']);
+        }
+
         if ($role->users()->exists()) {
             return back()->withErrors(['role' => 'لا يمكن حذف دور مرتبط بمستخدمين. انقل المستخدمين أولاً.']);
         }
@@ -89,6 +95,8 @@ class RoleController
         $name = $role->name;
         $role->permissions()->detach();
         $role->delete();
+
+        try { app(AuditService::class)->log('role.delete', 'roles', null, null, ['name' => $name]); } catch (\Throwable $e) {}
 
         return redirect()->route('roles.index')->with('status', "تم حذف الدور {$name}");
     }

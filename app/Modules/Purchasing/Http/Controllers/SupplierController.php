@@ -6,6 +6,7 @@ use App\Modules\Purchasing\Models\ReceiptLine;
 use App\Modules\Purchasing\Models\Supplier;
 use App\Modules\Purchasing\Models\SupplierPayment;
 use App\Modules\Purchasing\Services\PurchasingService;
+use App\Modules\Audit\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +49,9 @@ class SupplierController
             'terms' => ['nullable', 'string', 'max:120'],
         ]);
 
-        Supplier::create($data + ['active' => true]);
+        $supplier = Supplier::create($data + ['active' => true]);
+
+        try { app(AuditService::class)->log('supplier.create', 'suppliers', (string) $supplier->id, null, ['name' => $supplier->name, 'phone' => $supplier->phone]); } catch (\Throwable $e) {}
 
         return back()->with('status', 'تمت إضافة المورد');
     }
@@ -69,12 +72,16 @@ class SupplierController
             'active' => $request->boolean('active', $supplier->active),
         ]);
 
+        try { app(AuditService::class)->log('supplier.update', 'suppliers', (string) $supplier->id, null, ['name' => $supplier->name, 'active' => $supplier->active]); } catch (\Throwable $e) {}
+
         return back()->with('status', 'تم تحديث المورد');
     }
 
     public function toggle(Supplier $supplier): RedirectResponse
     {
         $supplier->update(['active' => ! $supplier->active]);
+
+        try { app(AuditService::class)->log('supplier.toggle', 'suppliers', (string) $supplier->id, null, ['active' => $supplier->active]); } catch (\Throwable $e) {}
 
         return back()->with('status', $supplier->active ? 'تم التفعيل' : 'تم التعطيل');
     }

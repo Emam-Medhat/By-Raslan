@@ -10,6 +10,21 @@ class OnlineOrder extends Model
 {
     public const STATUSES = ['new','accepted','preparing','ready','out','delivered','cancelled'];
 
+    public const STATUS_LABELS = [
+        'new' => 'جديد',
+        'accepted' => 'مقبول',
+        'preparing' => 'قيد التحضير',
+        'ready' => 'جاهز',
+        'out' => 'في الطريق',
+        'delivered' => 'تم التوصيل',
+        'cancelled' => 'ملغي',
+    ];
+
+    public function statusLabel(): string
+    {
+        return self::STATUS_LABELS[$this->status ?? 'new'] ?? $this->status;
+    }
+
     protected $fillable = [
         'no', 'token', 'customer_id', 'address_id', 'delivery_area_id', 'area', 'location_id',
         'channel', 'from_app', 'status', 'address', 'note', 'pay_method', 'est_total',

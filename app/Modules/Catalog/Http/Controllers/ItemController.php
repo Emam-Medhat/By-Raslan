@@ -11,8 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-
-class ItemController
+use App\Modules\Audit\Services\AuditService;class ItemController
 {
     public function __construct(private readonly ItemService $items)
     {
@@ -55,7 +54,9 @@ class ItemController
         $barcodes = $this->barcodes($request);
         $this->assertUniqueBarcodes($barcodes);
 
-        $this->items->create($this->payload($request), $barcodes);
+        $item = $this->items->create($this->payload($request), $barcodes);
+
+        try { app(AuditService::class)->log('item.create', 'items', (string) $item->id, null, ['name' => $item->name, 'kind' => $item->kind, 'unit' => $item->unit]); } catch (\Throwable $e) {}
 
         return redirect()->route('items.index')->with('status', 'تمت إضافة الصنف');
     }
@@ -67,7 +68,9 @@ class ItemController
         $barcodes = $this->barcodes($request);
         $this->assertUniqueBarcodes($barcodes, (int) $item->id);
 
-        $this->items->update($item, $this->payload($request), $barcodes);
+        $item = $this->items->update($item, $this->payload($request), $barcodes);
+
+        try { app(AuditService::class)->log('item.update', 'items', (string) $item->id, null, ['name' => $item->name, 'kind' => $item->kind, 'unit' => $item->unit]); } catch (\Throwable $e) {}
 
         return redirect()->route('items.index')->with('status', 'تم تحديث الصنف');
     }
@@ -153,6 +156,8 @@ class ItemController
             'tag' => ! empty($data['tag']) ? ltrim(trim((string) $data['tag']), '#') : null,
         ]);
 
+        try { app(AuditService::class)->log('family.create', 'families', null, null, ['name' => $data['name'], 'arm' => $data['arm'] ?? null]); } catch (\Throwable $e) {}
+
         return back()->with('status', 'تمت إضافة العائلة');
     }
 
@@ -204,6 +209,8 @@ class ItemController
             'arm' => $data['arm'] ?? null,
             'tag' => ! empty($data['tag']) ? ltrim(trim((string) $data['tag']), '#') : null,
         ]);
+
+        try { app(AuditService::class)->log('family.update', 'families', (string) $family->id, null, ['name' => $family->name, 'arm' => $family->arm]); } catch (\Throwable $e) {}
 
         return back()->with('status', 'تم تحديث العائلة');
     }

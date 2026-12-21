@@ -10,6 +10,7 @@ use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Services\PermissionService;
 use App\Modules\Identity\Support\AccessRegistry;
 use App\Modules\Identity\Support\ModuleRegistry;
+use App\Modules\Audit\Services\AuditService;
 use App\Shared\Support\Result;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -76,11 +77,12 @@ class UserController
             return $user;
         });
 
+        try { app(AuditService::class)->log('user.create', 'users', (string) $user->id, null, ['name' => $user->name, 'phone' => $user->phone]); } catch (\Throwable $e) {}
+
         return redirect()->route('users.index')->with('status', "تمت إضافة المستخدم {$user->name}");
     }
 
-    public function update(UpdateUserRequest $request, User $user): RedirectResponse
-    {
+    public function update(UpdateUserRequest $request, User $user): RedirectResponse    {
         $data = $request->validated();
         $actor = $request->user();
         $perms = $request->resolvedPermissions();
@@ -105,6 +107,8 @@ class UserController
             }
             $user->permissions()->sync($sync);
         });
+
+        try { app(AuditService::class)->log('user.update', 'users', (string) $user->id, null, ['name' => $user->name, 'active' => $user->active]); } catch (\Throwable $e) {}
 
         return redirect()->route('users.index')->with('status', 'تم تحديث المستخدم');
     }

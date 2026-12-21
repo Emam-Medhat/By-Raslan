@@ -100,9 +100,9 @@
                         <div class="flex items-center justify-between py-2 border-b border-slate-100">
                             <div class="flex-1 min-w-0">
                                 <div class="font-medium truncate">{{ $item['name'] }}</div>
-                                <div class="text-xs text-slate-500">{{ $fmtNum($item['orders']) }} طلب · {{ $fmtNum($item['qty']) }} وحدة</div>
+                                <div class="text-xs text-slate-500">{{ $fmtNum($item['orders'] ?? 0) }} طلب · {{ $fmtNum($item['qty'] ?? 0) }} وحدة</div>
                             </div>
-                            <div class="text-right ml-3"><div class="font-bold">{{ $fmtMoney($item['sales']) }}</div></div>
+                            <div class="text-right ml-3"><div class="font-bold">{{ $fmtMoney($item['sales'] ?? 0) }}</div></div>
                         </div>
                     @empty
                         <div class="text-center text-slate-500 py-4">لا توجد بيانات</div>
@@ -157,8 +157,8 @@
                 <div class="space-y-2 max-h-40 overflow-y-auto">
                     @forelse($expensesAnalytics['top_vendors'] as $vendor)
                         <div class="flex items-center justify-between py-2 border-b border-slate-100">
-                            <span class="truncate">{{ $vendor['vendor'] }}</span>
-                            <div class="text-right ml-3"><div class="font-semibold">{{ $fmtMoney($vendor['total']) }}</div><div class="text-xs text-slate-500">{{ $fmtNum($vendor['count']) }} مصروف</div></div>
+                            <span class="truncate">{{ $vendor['vendor'] ?? '—' }}</span>
+                            <div class="text-right ml-3"><div class="font-semibold">{{ $fmtMoney($vendor['total'] ?? 0) }}</div><div class="text-xs text-slate-500">{{ $fmtNum($vendor['count'] ?? 0) }} مصروف</div></div>
                         </div>
                     @empty
                         <div class="text-center text-slate-500 py-4">لا توجد بيانات</div>
@@ -461,7 +461,7 @@
                                 <tr>
                                     <td>
                                         <div class="font-semibold">{{ $branch['name'] }}</div>
-                                        <div class="text-xs text-slate-500">{{ $branch['type'] }} {{ $branch['city'] ? '· ' . $branch['city'] : '' }}</div>
+                                        <div class="text-xs text-slate-500">{{ \App\Modules\Organization\Models\Location::TYPES[$branch['type']] ?? $branch['type'] }} {{ $branch['city'] ? '· ' . $branch['city'] : '' }}</div>
                                     </td>
                                     <td class="num font-semibold">{{ $fmtMoney($branch['sales']) }}</td>
                                     <td class="num">{{ $fmtNum($branch['sales_count']) }}</td>
@@ -530,9 +530,9 @@
                         <div class="flex items-center justify-between py-2 border-b border-slate-100">
                             <div class="flex-1 min-w-0">
                                 <div class="font-medium truncate">{{ $cat['category'] }}</div>
-                                <div class="text-xs text-slate-500">{{ $fmtNum($cat['qty']) }} وحدة · {{ $fmtNum($cat['lines']) }} سطر</div>
+                                <div class="text-xs text-slate-500">{{ $fmtNum($cat['count'] ?? 0) }} وحدة · {{ $fmtNum($cat['orders'] ?? 0) }} طلب</div>
                             </div>
-                            <div class="text-right ml-3"><div class="font-semibold">{{ $fmtMoney($cat['sales']) }}</div></div>
+                            <div class="text-right ml-3"><div class="font-semibold">{{ $fmtMoney($cat['total'] ?? 0) }}</div><div class="text-xs text-slate-500">{{ $cat['pct'] ?? 0 }}%</div></div>
                         </div>
                     @empty
                         <div class="text-center text-slate-500 py-4">لا توجد بيانات</div>

@@ -26,8 +26,51 @@ class StatisticsController
 {
     public function index(Request $request): View
     {
-        $user = $request->user();
+        try {
+            return $this->handleIndex($request);
+        } catch (\Throwable $e) {
+            \Log::error('Statistics page error: ' . $e->getMessage(), ['exception' => $e]);
+            $user = $request->user();
+            $locations = $this->visibleLocations($user);
+            return view('statistics.index', [
+                'error' => 'حدث خطأ أثناء تحميل صفحة الإحصائيات. يرجى المحاولة لاحقاً أو التواصل مع الدعم.',
+                'range' => $request->string('range', '30d')->toString(),
+                'from' => now()->subDays(29)->startOfDay(),
+                'to' => now()->endOfDay(),
+                'locationId' => $request->string('location_id')->toString(),
+                'categoryId' => $request->string('category_id')->toString(),
+                'supplierId' => $request->string('supplier_id')->toString(),
+                'customerId' => $request->string('customer_id')->toString(),
+                'cashierId' => $request->string('cashier_id')->toString(),
+                'locations' => $locations,
+                'categories' => collect(),
+                'suppliers' => collect(),
+                'customers' => collect(),
+                'cashiers' => collect(),
+                'canChooseLocation' => false,
+                'salesAnalytics' => [],
+                'expensesAnalytics' => [],
+                'purchasingAnalytics' => [],
+                'inventoryAnalytics' => [],
+                'onlineAnalytics' => [],
+                'productionAnalytics' => [],
+                'shiftsAnalytics' => [],
+                'transfersAnalytics' => [],
+                'customersAnalytics' => [],
+                'suppliersAnalytics' => [],
+                'branchesAnalytics' => [],
+                'usersAnalytics' => [],
+                'categoriesAnalytics' => [],
+                'mainChart' => ['labels' => [], 'sales' => [], 'expenses' => [], 'invoices' => [], 'mode' => 'daily'],
+                'periodLabel' => 'آخر 30 يوماً',
+            ]);
+        }
+    }
 
+    private function handleIndex(Request $request): View
+    {
+        \Log::info('handleIndex called');
+        $user = $request->user();
         // Global filters
         $range = $request->string('range', '30d')->toString();
         $locationId = $request->string('location_id')->toString();

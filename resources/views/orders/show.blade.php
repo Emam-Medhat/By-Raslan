@@ -9,7 +9,7 @@
         <div><div class="text-xs text-slate-500">العميل</div><div class="font-semibold">{{ $order->customer?->name }}</div></div>
         <div><div class="text-xs text-slate-500">الحالة</div><div class="font-semibold">{{ $order->status }}</div></div>
         <div><div class="text-xs text-slate-500">الفرع</div><div class="font-semibold">{{ $order->location_id }}</div></div>
-        <div><div class="text-xs text-slate-500">الإجمالي</div><div class="font-semibold">{{ $order->total ?? $order->est_total }}</div></div>
+        <div><div class="text-xs text-slate-500">الإجمالي</div><div class="font-semibold">{{ number_format((float)($order->total ?? $order->est_total ?? 0), 2) }}</div></div>
         <div><div class="text-xs text-slate-500">الطيار</div><div class="font-semibold">{{ $order->driverName() ?: '—' }}</div></div>
         <div><div class="text-xs text-slate-500">طريقة التحصيل</div><div class="font-semibold">{{ $order->collection_method === 'cash' ? 'كاش' : ($order->collection_method === 'instapay' ? 'إنستا باي' : ($order->collection_method === 'card' ? 'فيزا / محفظة' : '—')) }}</div></div>
     </div>
@@ -71,7 +71,7 @@
                         <option value="instapay">إنستا باي</option>
                         <option value="card">فيزا / محفظة</option>
                     </select>
-                    <input name="amount" type="number" step="0.01" min="0" value="{{ $order->total ?? $order->est_total }}" class="w-full rounded border border-slate-300 px-2 py-1" placeholder="المبلغ — لازم يساوي الإجمالي">
+                    <input name="amount" type="number" step="0.01" min="0" value="{{ number_format((float)($order->total ?? $order->est_total ?? 0), 2) }}" class="w-full rounded border border-slate-300 px-2 py-1" placeholder="المبلغ — لازم يساوي الإجمالي">
                     <button class="w-full ds-btn ds-btn-danger bg-red-600 text-white border-red-600 hover:bg-red-700 rounded px-3 py-2 font-bold">تسليم وتحصيل</button>
                 </form>
                 @if ($collections->isNotEmpty())

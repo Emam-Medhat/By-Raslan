@@ -51,11 +51,13 @@
                             <td>
                                 <div class="flex items-center gap-1.5">
                                     <a href="{{ route('roles.edit', $role) }}" class="ds-btn ds-btn-sm ds-btn-secondary">تعديل</a>
-                                    <form method="POST" action="{{ route('roles.destroy', $role) }}" class="inline" onsubmit="return confirm('حذف الدور {{ e($role->name) }}؟');">
+                                    @if(! in_array($role->slug, ['owner', 'admin', 'superadmin'], true))
+                                    <form method="POST" action="{{ route('roles.destroy', $role) }}" class="inline" onsubmit="return confirm('هل أنت متأكد من حذف الدور "{{ e($role->name) }}"؟ هذا الإجراء لا يمكن التراجع عنه.');">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="ds-btn ds-btn-sm ds-btn-ghost text-red-600 hover:bg-red-50">حذف</button>
                                     </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

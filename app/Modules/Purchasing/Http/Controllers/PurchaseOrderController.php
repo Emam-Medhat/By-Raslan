@@ -6,6 +6,7 @@ use App\Modules\Catalog\Models\Item;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Supplier;
 use App\Modules\Purchasing\Services\PurchasingService;
+use App\Modules\Audit\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -57,6 +58,8 @@ class PurchaseOrderController
             auth()->id(),
         );
 
+        try { app(AuditService::class)->log('po.create', 'purchase_orders', (string) $po->id, null, ['no' => $po->no, 'supplier_id' => $data['supplier_id']]); } catch (\Throwable $e) {}
+
         return redirect()->route('purchasing.show', $po)->with('status', 'تم إنشاء أمر التوريد');
     }
 
@@ -75,6 +78,8 @@ class PurchaseOrderController
         } catch (\RuntimeException $e) {
             return back()->withErrors(['po' => $e->getMessage()]);
         }
+
+        try { app(AuditService::class)->log('po.cancel', 'purchase_orders', (string) $purchaseOrder->id, null, ['no' => $purchaseOrder->no]); } catch (\Throwable $e) {}
 
         return back()->with('status', 'تم إلغاء أمر التوريد');
     }

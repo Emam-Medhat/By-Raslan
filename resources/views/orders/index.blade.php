@@ -11,7 +11,7 @@
             <select name="status" onchange="this.form.submit()" class="ds-input text-sm">
                 <option value="">الكل</option>
                 @foreach (\App\Modules\Orders\Models\OnlineOrder::STATUSES as $s)
-                    <option value="{{ $s }}" @selected(request('status') === $s)>{{ $s }}</option>
+                    <option value="{{ $s }}" @selected(request('status') === $s)>{{ \App\Modules\Orders\Models\OnlineOrder::STATUS_LABELS[$s] ?? $s }}</option>
                 @endforeach
             </select>
         </form>
@@ -38,7 +38,7 @@
                             <div class="text-xs muted">{{ $order->customer?->phone }}</div>
                         </td>
                         <td>{{ $order->location_id }}</td>
-                        <td><span class="ds-badge ds-badge-neutral">{{ $order->status }}</span></td>
+                        <td><span class="ds-badge ds-badge-neutral">{{ $order->statusLabel() }}</span></td>
                         <td class="num font-bold">{{ number_format($order->est_total, 2) }}</td>
                         <td><a href="{{ route('orders.show', $order) }}" class="ds-link">فتح</a></td>
                     </tr>

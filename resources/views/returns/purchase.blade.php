@@ -27,7 +27,7 @@
                 <tr>
                     <td class="px-4 py-3 font-semibold">{{ $return->no }}</td>
                     <td class="px-4 py-3">{{ $return->supplier?->name }}</td>
-                    <td class="px-4 py-3">{{ $return->total }}</td>
+                    <td class="px-4 py-3">{{ number_format((float) $return->total, 2) }}</td>
                     <td class="px-4 py-3">{{ $return->status }}</td>
                     <td class="px-4 py-3">
                         @can('purchase.edit')

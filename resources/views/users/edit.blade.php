@@ -50,7 +50,7 @@
                         <div>
                             <label class="ds-label">كلمة مرور جديدة <span class="text-slate-400 font-normal">(اتركها فارغة للإبقاء)</span></label>
                             <div class="relative">
-                                <input :type="showPassword ? 'text' : 'password'" name="password" class="ds-input pl-10 @error('password') !border-red-400 @enderror" dir="ltr">
+                                <input :type="showPassword ? 'text' : 'password'" name="password" autocomplete="new-password" class="ds-input pl-10 @error('password') !border-red-400 @enderror" dir="ltr">
                                 <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 left-0 px-3 text-slate-400 hover:text-primary-800">
                                     <span x-show="!showPassword"><x-icon name="eye" size="16" /></span>
                                     <span x-show="showPassword" x-cloak><x-icon name="eye-off" size="16" /></span>

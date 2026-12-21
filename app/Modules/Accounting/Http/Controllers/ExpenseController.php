@@ -5,6 +5,7 @@ namespace App\Modules\Accounting\Http\Controllers;
 use App\Modules\Accounting\Models\Expense;
 use App\Modules\Accounting\Models\ExpenseCategory;
 use App\Modules\Accounting\Services\ExpenseService;
+use App\Modules\Audit\Services\AuditService;
 use App\Modules\Organization\Models\Location;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,6 +54,7 @@ class ExpenseController
         $msg = $expense->status === 'pending'
             ? 'تم تسجيل المصروف وهو في انتظار الاعتماد (المبلغ أكبر من السقف التلقائي).'
             : 'تم تسجيل المصروف واعتماده.';
+        try { app(AuditService::class)->log('expense.create', 'expenses', (string) $expense->id, null, ['amount' => $expense->amount, 'status' => $expense->status]); } catch (\Throwable $e) {}
         return back()->with('status', $msg);
     }
 
@@ -68,6 +70,8 @@ class ExpenseController
         } catch (\RuntimeException $e) {
             return back()->withErrors(['expense' => $e->getMessage()]);
         }
+
+        try { app(AuditService::class)->log('expense.decide', 'expenses', (string) $expense->id, null, ['approve' => $request->boolean('approve'), 'amount' => (float) $expense->amount]); } catch (\Throwable $e) {}
 
         return back()->with('status', 'تم تحديث المصروف');
     }

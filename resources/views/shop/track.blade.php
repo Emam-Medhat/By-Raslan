@@ -17,11 +17,11 @@
     </div>
 
     <div class="mt-4 border-t pt-3 text-sm">
-        <div class="flex justify-between"><span>التوصيل</span><span>{{ $order->delivery_fee }} ج</span></div>
+        <div class="flex justify-between"><span>التوصيل</span><span>{{ number_format((float) $order->delivery_fee, 2) }} ج</span></div>
         @if ($order->total !== null)
-            <div class="flex justify-between font-bold mt-1"><span>الإجمالي</span><span>{{ $order->total }} ج</span></div>
+            <div class="flex justify-between font-bold mt-1"><span>الإجمالي</span><span>{{ number_format((float) $order->total, 2) }} ج</span></div>
         @else
-            <div class="flex justify-between mt-1"><span>ال تقديري</span><span>{{ $order->est_total }} ج</span></div>
+            <div class="flex justify-between mt-1"><span>ال تقديري</span><span>{{ number_format((float) $order->est_total, 2) }} ج</span></div>
         @endif
     </div>
 </div>

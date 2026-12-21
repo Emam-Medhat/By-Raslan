@@ -144,9 +144,13 @@ class ReturnService
             $updates = ['status' => 'approved', 'decided_by' => $by, 'decided_at' => now()];
             $cols = Schema::getColumnListing('sales_returns');
             if (in_array('shift_id', $cols, true)) $updates['shift_id'] = $shiftId;
+            // لا يتم overwriting refund_amount إذا تم حسابه بالفعل في مرحلة الإنشاء
             $method = $return->refund_method ?? 'cash';
-            $refund = $method === 'none' ? 0.0 : (float) $return->total;
-            if (in_array('refund_amount', $cols, true)) $updates['refund_amount'] = $refund;
+            $refund = (float) ($return->refund_amount ?? 0);
+            if (in_array('refund_amount', $cols, true) && empty($return->refund_amount)) {
+                $refund = $method === 'none' ? 0.0 : (float) $return->total;
+                $updates['refund_amount'] = $refund;
+            }
             $return->update(array_intersect_key($updates, array_flip($cols)));
 
             // Record cash refund in shift ledger for expected cash calculation
