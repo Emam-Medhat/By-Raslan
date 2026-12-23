@@ -82,6 +82,11 @@ class ExpenseService
             throw new \RuntimeException('المصروف ده مش مستني موافقة');
         }
 
+        // Creator cannot approve their own expense (no self-approval).
+        if ((string) $expense->by === (string) $user->id) {
+            throw new \RuntimeException('لا يمكن اعتماد مصروف أنشأه نفس الشخص');
+        }
+
         $limit = $user->permissionLimit('acc.approve');
         if ($approve && $limit !== null && (float) $expense->amount > $limit) {
             throw new \RuntimeException('المبلغ أكبر من حد موافقتك');

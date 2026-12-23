@@ -40,6 +40,15 @@ class PermissionService
 
     /**
      * Grant a permission directly to a user, enforcing anti-escalation.
+     *
+     * Rules (mirrors legacy secure_grant()):
+     *  - actor must hold `users.manage` (owner bypasses).
+     *  - actor cannot grant to themself.
+     *  - actor cannot modify the owner's grants.
+     *  - actor cannot grant `users.manage` to anyone (owner-only).
+     *  - actor cannot grant a permission they don't hold (delegation ceiling).
+     *  - actor cannot grant a max_amount above their own limit for that permission.
+     *  - the permission must exist in the catalog and the target must exist.
      */
     public function grant(User $actor, User $user, string $permission, ?string $until = null, ?float $maxAmount = null): Result
     {
@@ -47,13 +56,38 @@ class PermissionService
             return Result::fail('لا تملك صلاحية إدارة المستخدمين');
         }
 
+        // Cannot grant to yourself.
+        if ($actor->id === $user->id) {
+            return Result::fail('لا يمكنك منح صلاحية لنفسك');
+        }
+
+        // Cannot modify the owner's grants (owner already holds every permission).
+        if ($user->isOwner()) {
+            return Result::fail('ممنوع تعدل صلاحيات المالك — عنده كل الصلاحيات تلقائياً');
+        }
+
         // Anti-escalation: cannot grant what you don't have (except owner).
         if (! $actor->isOwner() && ! $this->can($actor, $permission)) {
             return Result::fail('لا يمكنك منح صلاحية لا تملكها');
         }
 
-        if (! $actor->isOwner() && $permission === 'users.manage') {
-            return Result::fail('لا يمكنك منح صلاحية إدارة المستخدمين');
+        // Cannot grant `users.manage` to anyone — owner-only, and even owner is blocked
+        // to prevent privilege escalation (mirrors secure_grant() lines 70-72).
+        if ($permission === 'users.manage') {
+            return Result::fail('ممنوع تمنح صلاحية إدارة المستخدمين — ده مقصور على المالك');
+        }
+
+        // The permission must exist in the catalog.
+        if (! Permission::where('id', $permission)->exists()) {
+            return Result::fail('الصلاحية مش موجودة في الكتالوج');
+        }
+
+        // Max-amount ceiling: you cannot grant a limit above your own limit.
+        if (! $actor->isOwner() && $maxAmount !== null) {
+            $actorLimit = $actor->permissionLimit($permission);
+            if ($actorLimit !== null && $maxAmount > $actorLimit) {
+                return Result::fail('المبلغ المحدد أكبر من حدك في هذه الصلاحية');
+            }
         }
 
         $user->permissions()->syncWithoutDetaching([

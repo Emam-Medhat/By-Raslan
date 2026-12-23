@@ -169,6 +169,7 @@ class ShiftService
                 'carryover_to_next_shift' => $carryover,
                 'close_notes' => $notes,
             ]);
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('shift.close', 'shifts', (string) $shift->id, ['status' => 'open', 'expected_cash' => $expected], ['status' => 'closed', 'counted_cash' => $countedCash !== null ? round($countedCash, 2) : null, 'carryover' => $carryover], $userId); } catch (\Throwable $e) {}
 
             return 0.0;
         });

@@ -53,12 +53,8 @@ class PosService
             'cashier' => $userId,
             'opening_cash' => round($cash, 2),
         ]);
-
-        // Cumulative custody: opening with the carried-over amount links
-        // the previous shift's carryover transfer to this shift.
-        $this->shifts->consumeCarryover($shift);
-
-        return $shift;
+        // Note: ShiftService::create() already consumes the branch carryover
+        // transfer into the new shift, so nothing more is needed here.
     }
 
     /** @return array{item_id:int,item_name:string,unit:string,box_sn:int|null,qty:float,unit_price:float} */

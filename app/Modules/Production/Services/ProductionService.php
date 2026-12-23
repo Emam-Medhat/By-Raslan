@@ -45,6 +45,7 @@ class ProductionService
             foreach (ItemRoute::where('item_id', $itemId)->where('ver', $ver)->orderBy('step')->get() as $route) {
                 ProdStep::create(['order_id' => $order->id, 'step' => $route->step, 'section_id' => $route->section_id, 'status' => 'waiting']);
             }
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('production.create', 'prod_orders', (string) $order->id, null, ['no' => $order->no, 'item_id' => $itemId, 'qty' => $qty, 'status' => 'planned'], $by); } catch (\Throwable $e) {}
             return $order;
         });
     }
@@ -75,6 +76,7 @@ class ProductionService
             ]);
 
             ProdOrder::where('id', $orderId)->where('status', 'planned')->update(['status' => 'running']);
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('production.start_step', 'prod_steps', (string) $prodStep->id, ['status' => 'waiting'], ['status' => 'running', 'in_weight' => $inWeight], $by); } catch (\Throwable $e) {}
         });
     }
 
@@ -102,7 +104,8 @@ class ProductionService
         });
 
         $next = ProdStep::where('order_id', $orderId)->where('step', '>', $step)->orderBy('step')->first();
-        if (! $next) { ProdOrder::where('id', $orderId)->update(['status' => 'done']); return 'الأمر خلص'; }
+        if (! $next) { ProdOrder::where('id', $orderId)->update(['status' => 'done']); try { app(\App\Modules\Audit\Services\AuditService::class)->log('production.finish', 'prod_orders', (string) $orderId, ['status' => 'running'], ['status' => 'done', 'step' => $step, 'out_weight' => $out, 'waste' => $waste], $by); } catch (\Throwable $e) {} return 'الأمر خلص'; }
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('production.step_done', 'prod_steps', (string) $prodStep->id, ['status' => 'running', 'out_weight' => null, 'waste' => null], ['status' => 'done', 'out_weight' => $out, 'waste' => $waste], $by); } catch (\Throwable $e) {}
         return (string) $next->section?->name;
     }
 
@@ -172,6 +175,8 @@ class ProductionService
                 'by' => $by,
             ]);
 
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('production.pack', 'boxes', (string) $box->sn, null, ['item_id' => $item->id, 'weight' => $weight, 'location_id' => $locationId, 'order_id' => $orderId], $by); } catch (\Throwable $e) {}
+
             return $box->load('item', 'location');
         });
     }
@@ -206,5 +211,6 @@ class ProductionService
         DB::transaction(function () use ($order, $by, $orderId) {
             ProdOrder::where('id', $orderId)->update(['status' => 'cancelled']);
         });
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('production.cancel', 'prod_orders', (string) $orderId, null, ['status' => 'cancelled'], $by); } catch (\Throwable $e) {}
     }
 }

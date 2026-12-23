@@ -165,6 +165,27 @@ class PurchasingService
                 $acceptedLineCount++;
 
                 if ($accepted > 0) {
+                    // Over-receiving control: cumulative received must not exceed
+                    // the authorized PO line quantity unless an approved override
+                    // covers this receipt.
+                    if ((float) $poLine->received + $accepted > (float) $poLine->qty) {
+                        $hasOverride = false;
+                        if ($overrideId !== null) {
+                            if (! $ov) {
+                                $ov = \App\Modules\Purchasing\Models\OverrideRequest::where('id', $overrideId)
+                                    ->where('kind', 'recv')
+                                    ->where('ref', 'PO-'.$po->no)
+                                    ->where('status', 'approved')
+                                    ->first();
+                            }
+                            $hasOverride = $ov && $ov->status === 'used';
+                        }
+                        if (! $hasOverride) {
+                            throw new \RuntimeException(
+                                "الكمية المستلمة من صنف #{$poLine->item_id} تتجاوز الكمية المصرح بها في أمر التوريد"
+                            );
+                        }
+                    }
                     $lotCode = sprintf('RM-%d-%s-%d-%d', $poLine->item_id, now()->format('ymd'), $receipt->no, $lineNo);
 
                     Lot::create([
@@ -244,6 +265,7 @@ class PurchasingService
 
             $result = $acceptedCount === 0 ? 'مرفوض' : ($flags !== [] ? 'مقبول جزئي' : 'مقبول');
             $receipt->update(['result' => $result, 'flags' => $flags, 'override_id' => $ov?->id]);
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('po.receive', 'receipts', (string) $receipt->id, null, ['po_no' => $po->no, 'receipt_no' => $receipt->no, 'result' => $result, 'supplier_id' => $po->supplier_id], $by); } catch (\Throwable $e) {}
 
             return ['receipt' => $receipt, 'flags' => $flags];
         });

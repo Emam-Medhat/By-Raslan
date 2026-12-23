@@ -52,7 +52,7 @@ class OrderParityTest extends TestCase
     {
         $item = Item::create(['name' => $name, 'kind' => 'product', 'unit' => 'كجم', 'active' => true, 'sold_by' => 'weight']);
         Price::create(['item_id' => $item->id, 'location_id' => $loc, 'channel' => 'app', 'price' => $price]);
-        $box = Box::create(['item_id' => $item->id, 'location_id' => $loc, 'weight' => $weight, 'remaining' => $weight, 'status' => 'stock', 'sn' => random_int(100000, 999999)]);
+        $box = Box::create(['item_id' => $item->id, 'location_id' => $loc, 'weight' => $weight, 'status' => 'stock', 'sn' => random_int(100000, 999999)]);
         return [$item, $box];
     }
 
@@ -272,7 +272,7 @@ class OrderParityTest extends TestCase
         OnlineOrderLine::create(['order_id' => $order->id, 'line' => 1, 'item_id' => $item->id, 'qty' => 2, 'unit_price' => 100, 'prepared' => 0]);
         // Need a box to scan - create one matching the order line's item
         $lineItemId = $order->fresh()->lines->first()->item_id;
-        $box = Box::create(['item_id' => $lineItemId, 'location_id' => 'roushdy', 'weight' => 2, 'remaining' => 2, 'status' => 'stock', 'sn' => random_int(100000, 999999)]);
+        $box = Box::create(['item_id' => $lineItemId, 'location_id' => 'roushdy', 'weight' => 2, 'status' => 'stock', 'sn' => random_int(100000, 999999)]);
         $this->actingAs($user)->post(route('orders.scan', $order), ['code' => (string) $box->sn])->assertSessionHasNoErrors();
         $this->assertSame('preparing', $order->fresh()->status);
         $this->actingAs($user)->post(route('orders.status', $order), ['status' => 'ready'])->assertSessionHasNoErrors();
@@ -316,7 +316,7 @@ class OrderParityTest extends TestCase
         $this->assertSame('cancelled', $order->status);
         $this->assertSame('العميل ألغى', $order->cancel_reason);
         $this->assertSame(0, OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->count());
-        $this->assertSame('packed', $box->fresh()->status); // back to packed since no active boxes
+        $this->assertSame('stock', $box->fresh()->status); // back to stock since no active boxes
 
         // Repeated cancellation rejected
         $this->actingAs($handler)->post(route('orders.status', $order), ['status' => 'cancelled', 'reason' => 'مرة ثانية'])->assertSessionHasErrors('order');
@@ -401,13 +401,13 @@ class OrderParityTest extends TestCase
         $this->assertSame('delivered', $order->status);
         $this->assertSame('sold', $box->fresh()->status);
 
-        // Exactly 1 new stock move: delivery (sale_out)
+        // Exactly 1 new stock move: delivery (sale)
         $this->assertSame($movesBefore + 1, StockMove::count());
         $this->assertDatabaseHas('stock_moves', [
             'box_sn' => $box->sn,
-            'kind' => 'sale_out',
-            'ref' => 'online:' . $order->id,
-            'qty' => 2,
+            'kind' => 'sale',
+            'ref' => 'W' . $order->no,
+            'qty' => -(float) $box->weight,
         ]);
     }
 

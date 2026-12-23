@@ -36,7 +36,7 @@ class OrderLifecycleTest extends TestCase
         $loc = Location::firstOrCreate(['id' => $locId], ['name' => 'فرع '.$locId, 'type' => 'dark', 'active' => true, 'sort' => 1]);
         $item = Item::create(['name' => 'كفتة '.$orderNo, 'unit' => 'كجم', 'kind' => 'product', 'active' => true, 'sold_by' => 'weight']);
         Price::create(['item_id' => $item->id, 'location_id' => $loc->id, 'channel' => 'app', 'price' => 100]);
-        $box = Box::create(['item_id' => $item->id, 'location_id' => $loc->id, 'weight' => 2, 'remaining' => 2, 'status' => 'packed', 'sn' => $boxSn]);
+        $box = Box::create(['item_id' => $item->id, 'location_id' => $loc->id, 'weight' => 2, 'status' => 'stock', 'sn' => $boxSn]);
 
         $order = OnlineOrder::create([
             'no' => $orderNo,
@@ -78,12 +78,12 @@ class OrderLifecycleTest extends TestCase
         $order->refresh();
         $this->assertSame('preparing', $order->status);
         $this->assertSame(2.0, (float) $order->lines()->first()->prepared);
-        $this->assertSame('reserved', $box->fresh()->status);
+        $this->assertSame('stock', $box->fresh()->status);
 
         // unscan then scan again
         $svc->unscan($order->fresh(), $box->sn);
         $this->assertSame(0.0, (float) $order->fresh()->lines()->first()->prepared);
-        $this->assertSame('packed', $box->fresh()->status);
+        $this->assertSame('stock', $box->fresh()->status);
 
         $svc->scan($order->fresh(), (string) $box->sn, null);
         $svc->setStatus($order->fresh(), 'ready', null, null, $user->id);
@@ -102,8 +102,8 @@ class OrderLifecycleTest extends TestCase
 
         $this->assertDatabaseHas('stock_moves', [
             'box_sn' => $box->sn,
-            'kind' => 'sale_out',
-            'ref' => 'online:'.$order->id,
+            'kind' => 'sale',
+            'ref' => 'W'.$order->no,
         ]);
         $this->assertSame('sold', $box->fresh()->status);
     }
@@ -116,7 +116,7 @@ class OrderLifecycleTest extends TestCase
 
         $svc->setStatus($order, 'accepted', null, null, $handler->id);
         $svc->scan($order->fresh(), (string) $box->sn, null);
-        $this->assertSame('reserved', $box->fresh()->status);
+        $this->assertSame('stock', $box->fresh()->status);
 
         // cancel via service (business rule)
         $svc->setStatus($order->fresh(), 'cancelled', null, 'عميل لغى', $handler->id);

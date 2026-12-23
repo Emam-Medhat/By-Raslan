@@ -311,33 +311,34 @@ class OrderService
     public function setStatus(OnlineOrder $order, string $status, ?string $driver, ?string $reason, string $userId, ?int $driverId = null): void
     {
         $order = OnlineOrder::where('id', $order->id)->lockForUpdate()->firstOrFail();
+        $oldStatus = $order->status;
         if ($status === 'cancelled') {
             if (in_array($order->status, ['delivered', 'cancelled'], true)) throw new \RuntimeException('الطلب اتقفل');
-            // Get active box SNs before marking removed
-            $activeBoxSns = OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->pluck('box_sn')->unique()->all();
+            if (trim((string) $reason) === '') throw new \RuntimeException('اكتب سبب الإلغاء');
+            // Mark boxes removed (release them back to availability without changing box status)
             OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->update(['removed' => true, 'active_box' => null]);
-            // Release box status back to packed when no active boxes remain for this order
-            foreach ($activeBoxSns as $boxSn) {
-                $still = OnlineOrderBox::where('box_sn', $boxSn)->where('removed', false)->exists();
-                if (! $still) {
-                    Box::where('sn', $boxSn)->update(['status' => 'packed']);
-                }
-            }
             $order->update(['status' => 'cancelled', 'cancel_reason' => $reason, 'handled_by' => $userId]);
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('order.cancel', 'online_orders', (string) $order->id, ['status' => $oldStatus], ['status' => 'cancelled', 'cancel_reason' => $reason], $userId); } catch (\Throwable $e) {}
             return;
         }
         if ($status === 'accepted' && $order->status === 'new') {
             $order->update(['status' => 'accepted', 'accepted_at' => now(), 'handled_by' => $userId]);
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('order.accept', 'online_orders', (string) $order->id, ['status' => $oldStatus], ['status' => 'accepted'], $userId); } catch (\Throwable $e) {}
             return;
         }
-        if ($status === 'preparing' && in_array($order->status, ['new', 'accepted'], true)) {
-            $payload = ['status' => 'preparing', 'handled_by' => $userId];
-            if ($order->status === 'new') $payload['accepted_at'] = $order->accepted_at ?? now();
-            $order->update($payload);
+        if ($status === 'preparing' && $order->status === 'accepted') {
+            $order->update(['status' => 'preparing', 'handled_by' => $userId]);
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('order.prepare', 'online_orders', (string) $order->id, ['status' => $oldStatus], ['status' => 'preparing'], $userId); } catch (\Throwable $e) {}
             return;
         }
-        if ($status === 'ready' && $order->status === 'preparing') {
+        if ($status === 'ready' && in_array($order->status, ['accepted', 'preparing'], true)) {
+            $hasBoxes = OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->exists();
+            $hasPrepared = OnlineOrderLine::where('order_id', $order->id)->where('prepared', '>', 0)->exists();
+            if (! $hasBoxes && ! $hasPrepared) {
+                throw new \RuntimeException('امسح العلب أو سجّل كميات محضرة قبل تحديد الطلب كجاهز');
+            }
             $order->update(['status' => 'ready', 'ready_at' => now()]);
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('order.ready', 'online_orders', (string) $order->id, ['status' => $oldStatus], ['status' => 'ready'], $userId); } catch (\Throwable $e) {}
             return;
         }
         if ($status === 'out' && $order->status === 'ready') {
@@ -347,6 +348,7 @@ class OrderService
             if ($order->ready_at === null) $payload['ready_at'] = now();
             if (Schema::hasColumn('online_orders', 'driver_id')) $payload['driver_id'] = $resolvedDriverId;
             $order->update($payload);
+            try { app(\App\Modules\Audit\Services\AuditService::class)->log('order.out', 'online_orders', (string) $order->id, ['status' => $oldStatus], ['status' => 'out', 'driver' => $resolvedDriver], $userId); } catch (\Throwable $e) {}
             return;
         }
         if ($status === 'delivered' && $order->status === 'out') {
@@ -369,14 +371,15 @@ class OrderService
         $box = $boxQ->first();
         if (! $box) throw new \RuntimeException('العلبة مش موجودة');
         if ($box->location_id !== $order->location_id) throw new \RuntimeException('العلبة مش في فرع الطلب');
-        if (! in_array($box->status, ['packed','stock'], true)) throw new \RuntimeException('العلبة مش متاحة');
+        // Original pos_lookup() requires box status = 'stock' only.
+        if ($box->status !== 'stock') throw new \RuntimeException('العلبة مش متاحة للتحضير');
 
         $line = OnlineOrderLine::where('order_id', $order->id)->where('item_id', $box->item_id)->first();
         if (! $line) throw new \RuntimeException('الصنف ده مش في الطلب');
         $remaining = (float) $line->qty - (float) $line->prepared;
         if ($remaining <= 0) throw new \RuntimeException('الصنف ده اتجهز كامل');
 
-        $boxRemaining = $box->remaining ?? $box->weight ?? $remaining;
+        $boxRemaining = $box->weight ?? $remaining;
         $take = $qty !== null && $qty > 0 ? min($qty, (float) $boxRemaining) : min($remaining, (float) $boxRemaining);
         $take = round($take, 3);
         if ($take <= 0) throw new \RuntimeException('الكمية مش صحيحة');
@@ -386,8 +389,10 @@ class OrderService
             'removed' => false, 'at' => now(), 'active_box' => $box->sn,
         ]);
         $line->update(['prepared' => round((float) $line->prepared + $take, 3)]);
-        $box->update(['status' => 'reserved']);
+        // Box status stays 'stock' until delivery (matches original order_scan which
+        // does not change box status; box becomes 'sold' only on deliver).
         if ($order->status === 'accepted') $order->update(['status' => 'preparing']);
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('order.scan', 'online_order_boxes', (string) $box->sn, null, ['order_id' => $order->id, 'box_sn' => $box->sn, 'qty' => $take, 'line' => $line->line], $userId); } catch (\Throwable $e) {}
         return $box->item?->name ?? 'صنف';
     }
 
@@ -399,8 +404,8 @@ class OrderService
         if (! $row) throw new \RuntimeException('العلبة مش محضرة');
         $row->update(['removed' => true, 'active_box' => null]);
         OnlineOrderLine::where('order_id', $order->id)->where('line', $row->line)->decrement('prepared', (float) $row->qty);
-        $still = OnlineOrderBox::where('box_sn', $boxSn)->where('removed', false)->exists();
-        if (! $still) Box::where('sn', $boxSn)->update(['status' => 'packed']);
+        // Box status stays unchanged on unscan (matches original order_unscan which
+        // does not modify box status; box becomes 'sold' only on deliver).
     }
 
     public function deliver(OnlineOrder $order, ?string $userId = null): array
@@ -426,25 +431,55 @@ class OrderService
         foreach ($boxes as $ob) {
             $box = Box::where('sn', $ob->box_sn)->lockForUpdate()->first();
             if (! $box) continue;
-            $left = round(max(0, (float) $box->remaining - (float) $ob->qty), 3);
+            // Original order_deliver() requires box status = 'stock' and raises
+            // exception if not available.
+            if ($box->status !== 'stock') {
+                throw new \RuntimeException("العلبة #{$ob->box_sn} مش متاحة للتسليم");
+            }
+            $box->update(['status' => 'sold', 'sold_at' => now(), 'sale_id' => null]);
             StockMove::create([
-                'box_sn' => $box->sn, 'item_id' => $box->item_id, 'qty' => $ob->qty, 'type' => 'sale_out',
+                'item_id' => $box->item_id,
                 'location_id' => $box->location_id,
-                'kind' => 'sale_out',
-                'reason' => 'توصيل طلب أونلاين #'.$order->no, 'ref' => 'online:'.$order->id,
-                'from_location' => $box->location_id, 'by_user' => $userId, 'by' => $userId, 'at' => now(),
+                'qty' => -round((float) $box->weight, 3),
+                'kind' => 'sale',
+                'reason' => 'توصيل طلب أونلاين #' . $order->no,
+                'ref' => 'W' . $order->no,
+                'box_sn' => $box->sn,
+                'by' => $userId,
+                'at' => now(),
             ]);
-            $box->update(['remaining' => $left, 'sold' => round((float) $box->sold + (float) $ob->qty, 3), 'status' => $left <= 0 ? 'sold' : 'packed']);
+        }
+
+        // Non-box lines: remaining prepared qty not covered by scanned boxes
+        foreach ($lines as $l) {
+            $scannedQty = (float) $boxes->where('line', $l->line)->where('removed', false)->sum('qty');
+            $remainingQty = round(max(0, (float) $l->prepared - $scannedQty), 3);
+            if ($remainingQty > 0) {
+                $item = Item::find($l->item_id);
+                StockMove::create([
+                    'item_id' => $l->item_id,
+                    'location_id' => $order->location_id,
+                    'qty' => -$remainingQty,
+                    'kind' => 'sale',
+                    'reason' => 'توصيل طلب أونلاين #' . $order->no . ' (بدون علبة)',
+                    'ref' => 'W' . $order->no,
+                    'box_sn' => null,
+                    'unit_cost' => $item ? (float) $item->cost : null,
+                    'by' => $userId,
+                    'at' => now(),
+                ]);
+            }
         }
 
         $order->update([
             'status' => 'delivered', 'delivered_at' => now(), 'subtotal' => round($actual, 2), 'total' => $total,
-            'paid' => in_array($order->pay_method, ['card', 'instapay', 'wallet'], true),
+            'paid' => true,
         ]);
+        try { app(\App\Modules\Audit\Services\AuditService::class)->log('order.deliver', 'online_orders', (string) $order->id, ['status' => 'out'], ['status' => 'delivered', 'total' => $total, 'subtotal' => round($actual, 2)], $userId); } catch (\Throwable $e) {}
 
         $result = ['order_no' => $order->no, 'subtotal' => round($actual, 2), 'delivery_fee' => (float) $order->delivery_fee, 'total' => $total, 'collected' => 0.0, 'debt' => 0.0];
         if ($order->pay_method === 'cash') {
-            $this->collectCash($order->fresh(), $total, 'cash', $userId, 'تحصيل طلب #'.$order->no);
+            $this->collectCash($order->fresh(), $total, 'cash', $userId, 'تحصيل طلب #' . $order->no);
             $result['collected'] = $total;
         }
         return $result;
