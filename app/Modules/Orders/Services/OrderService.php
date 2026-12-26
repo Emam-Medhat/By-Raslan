@@ -2,6 +2,7 @@
 
 namespace App\Modules\Orders\Services;
 
+use App\Modules\Catalog\Models\Item;
 use App\Modules\Catalog\Models\Price;
 use App\Modules\Inventory\Models\Box;
 use App\Modules\Inventory\Models\StockMove;
@@ -315,8 +316,10 @@ class OrderService
         if ($status === 'cancelled') {
             if (in_array($order->status, ['delivered', 'cancelled'], true)) throw new \RuntimeException('الطلب اتقفل');
             if (trim((string) $reason) === '') throw new \RuntimeException('اكتب سبب الإلغاء');
-            // Mark boxes removed (release them back to availability without changing box status)
+            // Mark boxes removed and release them back to stock
+            $boxSns = OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->pluck('box_sn');
             OnlineOrderBox::where('order_id', $order->id)->where('removed', false)->update(['removed' => true, 'active_box' => null]);
+            Box::whereIn('sn', $boxSns)->update(['status' => 'stock']);
             $order->update(['status' => 'cancelled', 'cancel_reason' => $reason, 'handled_by' => $userId]);
             try { app(\App\Modules\Audit\Services\AuditService::class)->log('order.cancel', 'online_orders', (string) $order->id, ['status' => $oldStatus], ['status' => 'cancelled', 'cancel_reason' => $reason], $userId); } catch (\Throwable $e) {}
             return;
@@ -388,6 +391,7 @@ class OrderService
             'order_id' => $order->id, 'box_sn' => $box->sn, 'line' => $line->line, 'qty' => $take,
             'removed' => false, 'at' => now(), 'active_box' => $box->sn,
         ]);
+        $box->update(['status' => 'reserved']);
         $line->update(['prepared' => round((float) $line->prepared + $take, 3)]);
         // Box status stays 'stock' until delivery (matches original order_scan which
         // does not change box status; box becomes 'sold' only on deliver).
@@ -404,8 +408,7 @@ class OrderService
         if (! $row) throw new \RuntimeException('العلبة مش محضرة');
         $row->update(['removed' => true, 'active_box' => null]);
         OnlineOrderLine::where('order_id', $order->id)->where('line', $row->line)->decrement('prepared', (float) $row->qty);
-        // Box status stays unchanged on unscan (matches original order_unscan which
-        // does not modify box status; box becomes 'sold' only on deliver).
+        Box::where('sn', $row->box_sn)->update(['status' => 'stock']);
     }
 
     public function deliver(OnlineOrder $order, ?string $userId = null): array
@@ -433,7 +436,7 @@ class OrderService
             if (! $box) continue;
             // Original order_deliver() requires box status = 'stock' and raises
             // exception if not available.
-            if ($box->status !== 'stock') {
+            if (! in_array($box->status, ['stock', 'reserved'], true)) {
                 throw new \RuntimeException("العلبة #{$ob->box_sn} مش متاحة للتسليم");
             }
             $box->update(['status' => 'sold', 'sold_at' => now(), 'sale_id' => null]);

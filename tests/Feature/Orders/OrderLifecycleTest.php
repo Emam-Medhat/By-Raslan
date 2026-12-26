@@ -78,7 +78,7 @@ class OrderLifecycleTest extends TestCase
         $order->refresh();
         $this->assertSame('preparing', $order->status);
         $this->assertSame(2.0, (float) $order->lines()->first()->prepared);
-        $this->assertSame('stock', $box->fresh()->status);
+        $this->assertSame('reserved', $box->fresh()->status);
 
         // unscan then scan again
         $svc->unscan($order->fresh(), $box->sn);
@@ -116,7 +116,7 @@ class OrderLifecycleTest extends TestCase
 
         $svc->setStatus($order, 'accepted', null, null, $handler->id);
         $svc->scan($order->fresh(), (string) $box->sn, null);
-        $this->assertSame('stock', $box->fresh()->status);
+        $this->assertSame('reserved', $box->fresh()->status);
 
         // cancel via service (business rule)
         $svc->setStatus($order->fresh(), 'cancelled', null, 'عميل لغى', $handler->id);
