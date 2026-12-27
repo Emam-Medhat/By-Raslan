@@ -42,8 +42,8 @@ class OrderCollectionService
             if (! $shift) throw new \RuntimeException('افتح وردية على نفس فرع الأوردر لتسجيل التحصيل.');
 
             $total = round((float) ($order->total ?? $order->est_total ?? 0), 2);
-            if ($amount < $total) throw new \RuntimeException('المبلغ المحصل أقل من إجمالي الأوردر.');
-            if ($method !== 'cash' && round($amount, 2) !== $total) {
+            if (bccomp((string) $amount, (string) $total, 2) < 0) throw new \RuntimeException('المبلغ المحصل أقل من إجمالي الأوردر.');
+            if ($method !== 'cash' && bccomp((string) round($amount, 2), (string) $total, 2) !== 0) {
                 throw new \RuntimeException('التحصيل الإلكتروني يجب أن يساوي إجمالي الأوردر بالضبط.');
             }
 

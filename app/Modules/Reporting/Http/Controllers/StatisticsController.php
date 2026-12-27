@@ -548,8 +548,8 @@ class StatisticsController
         $currentRows = (clone $onlineBase)->selectRaw('DATE(created_at) as d, COUNT(*) as count, SUM(total) as total')->groupBy('d')->get()->keyBy('d');
         for ($i = 0; $i < $days; $i++) {
             $d = $from->copy()->addDays($i)->toDateString();
-            $c = (int) ($currentRows[$d]->count ?? 0);
-            $r = round((float) ($currentRows[$d]->total ?? 0), 2);
+            $c = (int) ($currentRows[$d]?->count ?? 0);
+            $r = round((float) ($currentRows[$d]?->total ?? 0), 2);
             $labels[] = Carbon::parse($d)->format('m/d');
             $ordersData[] = $c;
             $revenueData[] = $r;
